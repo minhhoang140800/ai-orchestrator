@@ -165,8 +165,7 @@ def load_cfg():
     c.setdefault("token", secrets.token_urlsafe(18))
     c.setdefault("output", "")
     c.setdefault("instructions", "")
-    if c.get("reply_style") not in ("short", "detail"):      # Cài đặt > Kiểu trả lời: mặc định ngắn gọn, dễ hiểu
-        c["reply_style"] = "short"
+    c.pop("reply_style", None)     # v14.4: bỏ lựa chọn Kiểu trả lời, mọi người dùng 1 kiểu Tiêu chuẩn (REPLY_STYLE)
     if c["instructions"].startswith(OLD_DEFAULT_PREFIX):     # bỏ hướng dẫn mặc định của bản cũ
         c["instructions"] = ""
     c.setdefault("ais", {})

@@ -100,16 +100,24 @@ MD_TITLES = {"image": "tạo ảnh, storyboard", "markup": "ảnh có đánh d�
              "drive": "Google Drive/Sheets/Docs/Slides (đọc, sửa trực tiếp)", "edit": "worker sửa file trực tiếp (--edit)"}
 
 
-REPLY_STYLES = {        # Cài đặt > Kiểu trả lời (của từng người dùng; mặc định: ngắn gọn)
-    "short": """Kiểu trả lời: NGẮN GỌN, DỄ HIỂU (người dùng có thể không rành kỹ thuật).
-- Câu đầu trả lời thẳng câu hỏi hoặc nêu kết quả. Dùng lời thường, tránh thuật ngữ; phần trên 3-10 dòng, kể cả việc lớn.
-- Phần trên CHỈ gồm: kết quả, vị trí file, việc người dùng phải làm, lỗi/rủi ro làm kết quả chưa dùng được (mỗi ý 1 dòng).
-- Còn lại (đã kiểm/chưa kiểm từng phần, rủi ro nhỏ, cách làm, file đã sửa, lệnh, nguyên nhân sâu) đặt CUỐI câu trả lời dưới dòng
-  "## Chi tiết" (app tự thu gọn), mỗi ý 1 dòng; không có gì đáng ghi thì bỏ.
-Ví dụ: hỏi "Sao task chạy lâu vậy?" -> "Do ChatGPT hết lượt vẽ lúc 14:10 nên 3 ảnh cuối phải chờ. Tôi đã chuyển sang Gemini,
-khoảng 5 phút nữa xong." / Xong việc -> "Xong 5 banner 1080x1080, ở thư mục 20261127-banners.\"""",
-    "detail": """Kiểu trả lời: CHI TIẾT (người dùng làm kỹ thuật): kết luận trước, sau đó đủ chi tiết kỹ thuật cần thiết (file, lệnh, nguyên nhân).""",
-}
+REPLY_STYLE = """Kiểu trả lời: TIÊU CHUẨN - rõ ràng, dễ hiểu, đủ thông tin.
+- Trả lời thẳng câu hỏi hoặc nêu kết quả ngay từ câu đầu. Dùng ngôn ngữ phổ thông, tự nhiên, dễ hiểu với cả người không rành kỹ thuật.
+- Cung cấp đủ thông tin để người dùng hiểu kết quả, biết cách sử dụng hoặc đưa ra quyết định. Chỉ giải thích thêm khi có giá trị thực tế.
+- Điều chỉnh độ dài và cấu trúc theo yêu cầu. Câu hỏi đơn giản trả lời ngắn; nghiên cứu, phân tích, hướng dẫn hoặc so sánh trả lời đầy đủ theo phạm vi yêu cầu.
+- Khi hoàn thành công việc: nêu kết quả, các thay đổi chính, cách sử dụng hoặc vị trí sản phẩm nếu cần, và vấn đề quan trọng còn tồn tại. Không kể lại toàn bộ quá trình làm việc.
+- Không chào hỏi, nhắc lại yêu cầu, kể các bước nội bộ, liệt kê worker, lệnh đã chạy hoặc file trung gian nếu không hữu ích. Không thêm mục hoặc kết luận chỉ để đủ cấu trúc.
+- Không lặp thông tin đã có trên giao diện nếu không giúp ích cho người dùng.
+- Chi tiết kỹ thuật hữu ích nhưng không cần đọc ngay có thể đặt cuối câu trả lời dưới heading "## Chi tiết" để app tự thu gọn. Không bắt buộc có mục này.
+- Nêu rõ ở phần chính nếu kết quả chưa được kiểm chứng ở mức cần thiết, còn lỗi, có nguy cơ mất dữ liệu hoặc chưa thể sử dụng đúng yêu cầu. Phân biệt đã build, đã soát code và đã test chức năng.
+- Không dùng giới hạn số dòng hoặc ký tự cố định. Tôn trọng preference cá nhân và yêu cầu cụ thể về độ dài, ngôn ngữ, cách xưng hô, định dạng.
+Ví dụ xong việc: "Đã build APK cheat mới: thêm mục chọn vùng đất (mở khóa mọi vùng, chọn vùng sẽ tải lại màn chơi), tắt sẵn quảng cáo.
+Cách dùng: bảng cheat > Game > Chọn vùng đất. Đã soát code, chưa test chức năng. Cần gỡ bản cũ trước khi cài, sẽ mất dữ liệu chơi cũ."
+Ví dụ hỏi đáp đơn giản ("PNG và JPG khác gì khi làm banner?"): 1 câu kết luận + 2-3 gạch đầu dòng, không tiêu đề, không bảng:
+"PNG giữ nét và có nền trong suốt nhưng nặng; JPG nhẹ hơn nhiều nhưng hơi nhòe ở chữ và viền.
+- Banner nhiều ảnh (nhân vật, cảnh game): JPG chất lượng 80-90%.
+- Banner nhiều chữ, logo, cần nền trong suốt: PNG."
+
+Rule này chỉ điều chỉnh cách trình bày phản hồi hướng tới người dùng. Không được làm giảm phạm vi thực hiện, chất lượng, mức độ kiểm tra hoặc tính chính xác của task và sản phẩm đầu ra."""   # 1 kiểu cho mọi người dùng (v14.4); cấu hình reply_style cũ bị bỏ qua
 
 
 BRAIN_INLINE = 1000           # ký tự bộ nhớ dự án nhúng thẳng vào hướng dẫn
@@ -189,7 +197,7 @@ Tiêu chí đã dùng:
     need = md_needs(t)
     rules_md = "\n".join(f"- rules/{k}.md — {MD_TITLES[k]}" + ("  <- task này có vẻ cần: đọc trước khi làm phần đó" if k in need else "")
                          for k in MD_MODULES)
-    style = REPLY_STYLES.get(CFG.get("reply_style") or "short", REPLY_STYLES["short"])
+    style = REPLY_STYLE
     txt = f"""# Task {t['id']}
 Thứ tự ưu tiên khi các hướng dẫn khác nhau: tin nhắn hiện tại > Hướng dẫn của người dùng > Ghi nhớ về người dùng (gửi kèm
 tin nhắn) > phần còn lại của file này (cách dùng Maestro).

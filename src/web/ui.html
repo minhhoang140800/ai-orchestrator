@@ -2373,6 +2373,7 @@ document.addEventListener("click", async (e) => {
     if (d.act === "restore" && !confirm("Đưa thư mục dự án về như trước lượt làm cuối? Thay đổi của lượt đó sẽ mất.")) return;
     el.disabled = true;
     const r = await api("/api/task/act", { id: T.id, action: d.act, text: d.dir || "" }); if (r.error) toast(r.error); else if (r.msg) toast(r.msg);
+    if (el.isConnected) el.disabled = false;      // khung chat chỉ vẽ lại tin nhắn đổi -> nút không tự mở khoá (vd Mở thư mục bấm 1 lần là chìm)
     if (d.act === "delete") { sel = ""; sessionStorage.removeItem("sel"); }
     T = null; lastSnap = ""; refresh();
   }
@@ -2541,7 +2542,6 @@ function renderSettings() {      // vẽ lại định kỳ: giữ nguyên vị 
   $("mbody").innerHTML = `<div class="f"><span class="k">Tài khoản AI${st.free ? ` <span class="plan">Chế độ Free</span>` : st.pm === "codex" ? ` <span class="plan">ChatGPT làm quản lý</span>` : ""}</span>${acc}</div>${gkBox}
     <div class="f"><span class="k">Thư mục nhận kết quả</span><div class="row"><span class="path" title="${esc(form.output)}">${esc(form.output || "Chưa chọn")}</span><button id="oPick" class="${form.output ? "" : "pri"}">Chọn…</button></div></div>
     <div class="f"><span class="k">Memory</span>
-      <div class="row" style="margin-bottom:8px"><span style="flex:1;font-size:13px;color:var(--mute)">Kiểu trả lời</span><div class="seg" id="rStyle"><button data-rs="short" class="${(S.reply_style || "short") === "short" ? "on" : ""}" title="Câu đầu trả lời thẳng, lời thường; chi tiết kỹ thuật thu gọn trong Xem chi tiết">Ngắn gọn, dễ hiểu</button><button data-rs="detail" class="${S.reply_style === "detail" ? "on" : ""}" title="Kèm đủ chi tiết kỹ thuật (file, lệnh, nguyên nhân)">Chi tiết</button></div></div>
       <textarea id="memTxt" rows="4" style="width:100%;box-sizing:border-box" placeholder="Ghi nhớ cho mọi task — vd: Xưng hô tôi – bạn. Trả lời ngắn, tiếng Việt.">${esc(S.instructions || "")}</textarea>
       <details style="margin-top:6px"${S.mem_auto ? "" : " hidden"}><summary style="cursor:pointer;font-size:12px;color:var(--mute)">Maestro tự ghi nhớ (cách làm việc, lịch sử) — sửa hoặc xoá được</summary>
         <textarea id="memAuto" rows="8" style="width:100%;box-sizing:border-box;margin-top:6px;font-size:12px">${esc(S.mem_auto || "")}</textarea></details>
@@ -2579,12 +2579,6 @@ function renderSettings() {      // vẽ lại định kỳ: giữ nguyên vị 
   if ($("gSave")) $("gSave").onclick = () => { const v = $("gKey").value.trim(); if (v) saveKey(v); else $("gKey").focus(); };
   if ($("gGet")) $("gGet").onclick = () => { window.open("https://aistudio.google.com/apikey", "_blank"); keyWait = true; renderSettings(); };
   if ($("gDel")) $("gDel").onclick = () => { if (confirm("Xoá Gemini API key khỏi máy này?")) saveKey(""); };
-  document.querySelectorAll("#rStyle [data-rs]").forEach((b) => b.onclick = async () => {
-    const v = b.dataset.rs; if (v === (S.reply_style || "short")) return;
-    const r = await api("/api/memory", { reply_style: v }); if (r.error) return toast(r.error);
-    S.reply_style = v; document.querySelectorAll("#rStyle [data-rs]").forEach((x) => x.classList.toggle("on", x.dataset.rs === v));
-    toast(v === "short" ? "Kiểu trả lời: ngắn gọn, dễ hiểu" : "Kiểu trả lời: chi tiết");
-  });
   let memT = 0;      // ghi nhớ tự lưu khi ngừng gõ (không cần nút Lưu)
   const memSave = async () => { clearTimeout(memT); const v = $("memTxt")?.value ?? ""; if (v === (S.instructions || "")) return; const r = await api("/api/memory", { instructions: v }); if (r.error) toast(r.error); else { S.instructions = v; toast("Đã lưu ghi nhớ"); } };
   $("memTxt").oninput = () => { clearTimeout(memT); memT = setTimeout(memSave, 1200); };

@@ -967,20 +967,21 @@ class V140(unittest.TestCase):
         self.assertIn("Xong khi", md)
 
     def test_reply_style(self):
-        old = NS["CFG"].get("reply_style")
-        try:
-            NS["CFG"]["reply_style"] = "short"
-            _, md = self._md("RS1")
-            self.assertIn("NGẮN GỌN, DỄ HIỂU", md)
+        for rs in ("short", "detail", None):          # cấu hình cũ (Ngắn gọn / Chi tiết / chưa chọn): đều 1 kiểu Tiêu chuẩn
+            NS["CFG"]["reply_style"] = rs
+            _, md = self._md("RS" + str(rs))
+            self.assertIn("Kiểu trả lời: TIÊU CHUẨN", md)
             self.assertIn('"## Chi tiết"', md)
-            self.assertLess(md.index("NGẮN GỌN"), md.index("## Vai trò"))     # thuộc lớp của người dùng, không phải luật app
-            NS["CFG"]["reply_style"] = "detail"
-            _, md2 = self._md("RS2")
-            self.assertIn("Kiểu trả lời: CHI TIẾT", md2)
-            self.assertNotIn("NGẮN GỌN", md2)
-        finally:
-            NS["CFG"]["reply_style"] = old or "short"
-        self.assertEqual(NS["load_cfg"]().get("reply_style") in ("short", "detail"), True)
+            self.assertNotIn("NGẮN GỌN", md)
+            self.assertNotIn("3-10 dòng", md)
+            self.assertNotIn("phút nữa xong", md)                       # không mẫu đoán giờ xong
+            self.assertLess(md.index("TIÊU CHUẨN"), md.index("## Vai trò"))
+        NS["CFG"].pop("reply_style", None)
+        self.assertNotIn("reply_style", NS["load_cfg"]())
+        self.assertNotIn("REPLY_STYLES", NS)
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+        self.assertNotIn("rStyle", ui)
+        self.assertIn("if (el.isConnected) el.disabled = false;", ui)    # nút Mở thư mục không bị khoá sau khi bấm
 
     def test_no_route_note(self):
         t = {"id": "RN1", "text": "tại sao task chậm?", "mode": "balanced", "folder": "14 - RN1", "session_started": True}
@@ -1004,11 +1005,6 @@ class V140(unittest.TestCase):
         for x in ("- A một", "- B hai", "- C ba", "- D bốn", "- E năm", "- F sáu"):
             self.assertIn(x, r)
         self.assertEqual(k("", "## Cách làm việc\n- F sáu"), "## Cách làm việc\n- F sáu")
-
-    def test_reply_style_short(self):
-        s = NS["REPLY_STYLES"]["short"]
-        self.assertIn("## Chi tiết", s)
-        self.assertIn("đã kiểm/chưa kiểm", s)
 
     def test_title_only(self):
         st = {"kind": "start"}
