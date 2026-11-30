@@ -1074,6 +1074,16 @@ class V140(unittest.TestCase):
         self.assertEqual(fs, ["a.png"])
         fs2, d2 = NS["new_files"](t, since, "Xong, file ở thư mục kết quả.")
         self.assertEqual(d2, "")                                        # không nêu nơi khác: thư mục mặc định như cũ
+        rel = od / "20261127-ban-phat-hanh"                              # file làm ở lượt trước, lượt này chỉ nhắc lại đường dẫn
+        rel.mkdir()
+        (rel / "App-1.0.13.zip").write_bytes(b"z")
+        os.utime(rel / "App-1.0.13.zip", (since - 3600, since - 3600))
+        fs3, d3 = NS["new_files"](t, time.time() + 5, f"File ZIP đã có sẵn:\n`{rel / 'App-1.0.13.zip'}`")
+        self.assertEqual((fs3, Path(d3)), (["App-1.0.13.zip"], rel))   # vẫn có thẻ + nút Mở thư mục
+        g = od / "code" / ".git" / "objects"
+        g.mkdir(parents=True)
+        (g / "x").write_bytes(b"x")
+        self.assertNotIn("code/.git/objects/x", NS["_scan"](od, since))   # file nội bộ git không tính là kết quả
         t["messages"] = [{"role": "claude", "text": txt, "files": fs, "dir": str(share)}]
         NS["TASKS"]["EX1"] = t
         opened = []
@@ -1085,6 +1095,29 @@ class V140(unittest.TestCase):
             NS["open_path"] = old
             NS["TASKS"].pop("EX1", None)
         self.assertEqual(opened, [share])
+
+    @unittest.skipUnless(os.name == "nt", "chỉ Windows")
+    def test_autostart_run_key(self):
+        """Tự mở khi đăng nhập: dùng mục Run (chạy sớm), không dùng lối tắt thư mục Startup (chạy sau cùng, 2-3 phút trên máy chậm)."""
+        calls = []
+        old = (NS["_win_run_set"], NS["_win_run_get"])
+        lnk_dir = Path(tempfile.mkdtemp())
+        old_app = os.environ.get("APPDATA")
+        os.environ["APPDATA"] = str(lnk_dir)
+        lnk = NS["_win_lnk"]()
+        lnk.parent.mkdir(parents=True)
+        lnk.write_bytes(b"x")
+        NS["_win_run_set"], NS["_win_run_get"] = (lambda c: calls.append(c)), (lambda: "")
+        try:
+            NS["autostart_migrate"]()
+            self.assertEqual(len(calls), 1)
+            self.assertIn("--background", calls[0])
+            self.assertFalse(lnk.exists())                              # lối tắt cũ bị bỏ
+            NS["set_autostart"](False)
+            self.assertEqual(calls[-1], "")
+        finally:
+            NS["_win_run_set"], NS["_win_run_get"] = old
+            os.environ["APPDATA"] = old_app or ""
 
     def test_popups_close_and_viewer(self):
         ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")

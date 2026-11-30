@@ -375,6 +375,7 @@ def serve(background=False):
     CFG = load_cfg()
     save_cfg()
     srv = None
+    threading.Thread(target=autostart_migrate, daemon=True).start()
     restart = bool(os.environ.pop("AIO_RESTART", None))
     if not restart:
         p = running_port()

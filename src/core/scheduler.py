@@ -313,11 +313,14 @@ def summarize_tool(b):
     return f"{label}: {s[:110]}" if s and name != "TodoWrite" else label
 
 
+SCAN_SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", ".vs", ".idea"}   # file nội bộ của code, không phải kết quả
+
+
 def _scan(od, since):
     if not od.is_dir():
         return []
     fs = [f for f in od.rglob("*") if f.is_file() and ".work" not in f.parts and STORE_NAME not in f.parts
-          and f.stat().st_mtime >= since - 1]
+          and not (SCAN_SKIP & set(f.relative_to(od).parts[:-1])) and f.stat().st_mtime >= since - 1]
     fs.sort(key=str)
     return [str(f.relative_to(od)).replace("\\", "/") for f in fs]
 
@@ -381,6 +384,12 @@ def new_files(t, since, text=""):
         return fs[:30], ""
     if d:
         fs = _scan(d, since)
+        if fs:
+            return fs[:30], str(d)
+        try:                                   # lượt này không tạo file mới nhưng câu trả lời chỉ tới file/thư mục có sẵn
+            fs = sorted(f.name for f in d.iterdir() if f.is_file())   # (vd "file ZIP đã có sẵn ở ...") -> vẫn hiện thẻ + nút Mở thư mục
+        except OSError:
+            fs = []
         if fs:
             return fs[:30], str(d)
     return [], ""
