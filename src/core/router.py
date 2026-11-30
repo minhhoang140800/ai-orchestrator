@@ -35,7 +35,23 @@ def is_ask(t, nxt):
     return 0 < len(text) <= 600 and bool(ASK_RE.search(text)) and not DO_RE.search(text)
 
 
-DEEP_RE = re.compile(r"tại sao|vì sao|nguyên nhân|giải thích|phân tích|đánh giá|nên\b.{0,40}\bhay\b|ưu nhược|rủi ro", re.I)
+VERB_RE = re.compile(r"\b(?:làm|vẽ|check|kiểm tra|dịch|tìm|phân tích|gợi ý|đề xuất|tóm tắt|resize|gộp|ghép|cắt|xuất|lên|"
+                     r"soạn|thiết kế|review|test|chào|hi|hello|alo|help|giúp)\b", re.I)
+
+
+def title_only(t, nxt):
+    """Tin nhắn ĐẦU chỉ là cái tên (vd "Cozy Drink Match": 1 dòng, <= 5 từ, không động từ / câu hỏi / file / đường dẫn) ->
+    người dùng chỉ đặt tên đoạn chat: app tự trả lời ngay, KHÔNG gọi Claude (trước đây Claude coi là việc, dò thư mục rồi
+    hỏi lại ~40 giây). Tin tiếp theo vẫn kèm tên này (phiên chưa mở -> "Task mới. Yêu cầu: <tên> + Bổ sung")."""
+    if nxt.get("kind") != "start" or t.get("session_started") or nxt.get("files") or t.get("template"):
+        return False
+    s = (t.get("text") or "").strip()
+    if not (2 <= len(s) <= TITLE_MAX) or "\n" in s or len(s.split()) > 5 or re.search(r"[?!/\\]|https?:|[.:,;]$", s):
+        return False
+    return not (ASK_RE.search(s) or DO_RE.search(s) or VERB_RE.search(s) or BIG_RE.search(s))
+
+
+DEEP_RE =re.compile(r"tại sao|vì sao|nguyên nhân|giải thích|phân tích|đánh giá|nên\b.{0,40}\bhay\b|ưu nhược|rủi ro", re.I)
 
 
 def ask_effort(t, nxt):

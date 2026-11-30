@@ -996,6 +996,38 @@ class V140(unittest.TestCase):
         self.assertIsNone(ae("nên dùng PNG hay JPG cho banner?"))
         self.assertIsNone(ae("sửa lỗi đăng nhập"))                     # không phải câu hỏi
 
+    def test_title_only(self):
+        st = {"kind": "start"}
+        to = lambda s, **k: NS["title_only"](dict({"text": s}, **k), st)
+        for s in ("Cozy Drink Match", "NoteTasker", "MusicPlus 1.0.13", "Mini Soccer UA"):
+            self.assertTrue(to(s), s)
+        for s in ("Gợi ý cải tiến game Idle Clicker", "vẽ banner Noel", "sửa lỗi đăng nhập", "file ở đâu?", "chào bạn",
+                  "logo quán cà phê màu xanh nhạt đẹp", "NoteTasker\nthêm đồng bộ", "https://x.com/a", "làm landing page"):
+            self.assertFalse(to(s), s)
+        self.assertFalse(to("Cozy Drink Match", session_started=True))
+        self.assertFalse(NS["title_only"]({"text": "Cozy Drink Match"}, {"kind": "start", "files": ["a.png"]}))
+        self.assertFalse(NS["title_only"]({"text": "Cozy Drink Match"}, {"kind": "followup", "text": "x"}))
+        # tin tiếp theo vẫn kèm tên (phiên chưa mở)
+        p = NS["_build_prompt"]({"id": "TO1", "text": "Cozy Drink Match", "mode": "balanced", "folder": "15 - TO1"},
+                                {"kind": "followup", "text": "làm game match-3"})
+        self.assertIn("Cozy Drink Match", p)
+        self.assertIn("làm game match-3", p)
+        # start_run: trả lời ngay, không mở tiến trình AI
+        old_fb, old_po = NS["find_bin"], NS["subprocess"].Popen
+        NS["find_bin"] = lambda n: "claude.exe"
+        NS["subprocess"].Popen = lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được gọi AI"))
+        try:
+            t = {"id": "TO2", "text": "Cozy Drink Match", "title": "Cozy Drink Match", "mode": "balanced", "status": "queued",
+                 "messages": [], "next": {"kind": "start"}}
+            NS["TASKS"]["TO2"] = t
+            NS["start_run"](t)
+        finally:
+            NS["find_bin"], NS["subprocess"].Popen = old_fb, old_po
+            NS["TASKS"].pop("TO2", None)
+        self.assertEqual(t["status"], "done")
+        self.assertIn("Cozy Drink Match", t["messages"][-1]["text"])
+        self.assertFalse(t.get("session_started"))
+
     def test_first_line_title(self):
         f = NS["first_line_title"]
         self.assertEqual(f("NoteTasker\nnâng cấp hướng bản mới, thêm đồng bộ 2 máy"), "NoteTasker")

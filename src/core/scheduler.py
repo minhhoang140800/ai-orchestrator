@@ -231,6 +231,10 @@ def start_run(t):
     if t.get("kind") == "code" and not t.get("pdir"):    # Code mode: tự tạo thư mục dự án mới trong thư mục kết quả
         t["pdir"] = str(out_dir(t) / "code")
         Path(t["pdir"]).mkdir(parents=True, exist_ok=True)
+    if title_only(t, nxt):                    # chỉ nhập tên đoạn chat: trả lời ngay, không gọi AI (không tốn hạn mức)
+        t["status"], t["finished"] = "done", now()
+        tmsg(t, "claude", f"Đã tạo **{t['text'].strip()}**. Gửi yêu cầu để tôi bắt đầu.")
+        return tsave(t)
     write_claude_md(t)
     restore_notes(t)
     d = wdir(t)
