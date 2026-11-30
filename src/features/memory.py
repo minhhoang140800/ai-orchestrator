@@ -108,6 +108,22 @@ def mem_turn(t, since=None):
     return ("NGƯỜI DÙNG:\n" + "\n---\n".join(u[:2500] for u in users) + "\n\nAI TRẢ LỜI:\n" + (ms[last].get("text") or "")[:2500]) if users else ""
 
 
+MEM_DROP_MAX = 2                     # mỗi lần cập nhật bỏ tối đa 2 dòng cũ
+
+
+def mem_keep(old, new):
+    """Model nhỏ đôi khi viết lại cả mục và làm rơi phần lớn ghi nhớ cũ (30/11: 9 dòng còn 2). Bỏ quá MEM_DROP_MAX dòng cũ
+    -> giữ toàn bộ dòng cũ, chỉ thêm dòng mới (dòng đã sửa lại thì thay dòng cũ có cùng phần đầu)."""
+    bl = lambda s: [x.strip() for x in (s or "").splitlines() if x.strip().startswith("-")]
+    ob, nb = bl(old), bl(new)
+    key = lambda x: re.sub(r"\W+", " ", x.lower()).strip()[:25]
+    if sum(1 for x in ob if x not in nb) <= MEM_DROP_MAX:
+        return new
+    nk = {key(x): x for x in nb}
+    kept = [nk.pop(key(x), x) for x in ob]
+    return "## Cách làm việc\n" + "\n".join(kept + list(nk.values()))
+
+
 def mem_update(t):
     """Gọi sau khi lượt làm xong (luồng nền). Lỗi thì bỏ qua, giữ bộ nhớ cũ."""
     try:
@@ -133,6 +149,7 @@ def mem_update(t):
             return
         out = out[out.index("## Cách làm việc"):]
         style, _, hist = out.partition("## Lịch sử")
+        style = mem_keep(mem_text(), style)
         mem_save(style.strip()[:MEM_STYLE_MAX + 300], pid, ("## Lịch sử\n" + hist.strip()) if hist.strip() else None)
     except Exception as e:
         dlog(f"mem_update {t.get('id')}: {e}")

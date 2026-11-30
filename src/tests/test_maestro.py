@@ -996,6 +996,20 @@ class V140(unittest.TestCase):
         self.assertIsNone(ae("nên dùng PNG hay JPG cho banner?"))
         self.assertIsNone(ae("sửa lỗi đăng nhập"))                     # không phải câu hỏi
 
+    def test_mem_keep(self):
+        k = NS["mem_keep"]
+        old = "## Cách làm việc\n- A một\n- B hai\n- C ba\n- D bốn\n- E năm"
+        self.assertEqual(k(old, "## Cách làm việc\n- A một\n- B hai\n- C ba\n- F sáu"), "## Cách làm việc\n- A một\n- B hai\n- C ba\n- F sáu")
+        r = k(old, "## Cách làm việc\n- F sáu")                       # rơi 5 dòng cũ -> giữ lại hết, thêm dòng mới
+        for x in ("- A một", "- B hai", "- C ba", "- D bốn", "- E năm", "- F sáu"):
+            self.assertIn(x, r)
+        self.assertEqual(k("", "## Cách làm việc\n- F sáu"), "## Cách làm việc\n- F sáu")
+
+    def test_reply_style_short(self):
+        s = NS["REPLY_STYLES"]["short"]
+        self.assertIn("## Chi tiết", s)
+        self.assertIn("đã kiểm/chưa kiểm", s)
+
     def test_title_only(self):
         st = {"kind": "start"}
         to = lambda s, **k: NS["title_only"](dict({"text": s}, **k), st)

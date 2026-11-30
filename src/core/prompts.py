@@ -102,9 +102,10 @@ MD_TITLES = {"image": "tạo ảnh, storyboard", "markup": "ảnh có đánh d�
 
 REPLY_STYLES = {        # Cài đặt > Kiểu trả lời (của từng người dùng; mặc định: ngắn gọn)
     "short": """Kiểu trả lời: NGẮN GỌN, DỄ HIỂU (người dùng có thể không rành kỹ thuật).
-- Câu đầu trả lời thẳng câu hỏi hoặc nêu kết quả. Dùng lời thường, tránh thuật ngữ; thường 3-10 dòng.
-- Chi tiết kỹ thuật (file đã sửa, lệnh đã chạy, nguyên nhân sâu) chỉ ghi khi cần, đặt CUỐI câu trả lời dưới dòng "## Chi tiết"
-  (app tự thu gọn). Việc người dùng phải làm và lỗi làm kết quả chưa dùng được luôn nằm ở phần trên.
+- Câu đầu trả lời thẳng câu hỏi hoặc nêu kết quả. Dùng lời thường, tránh thuật ngữ; phần trên 3-10 dòng, kể cả việc lớn.
+- Phần trên CHỈ gồm: kết quả, vị trí file, việc người dùng phải làm, lỗi/rủi ro làm kết quả chưa dùng được (mỗi ý 1 dòng).
+- Còn lại (đã kiểm/chưa kiểm từng phần, rủi ro nhỏ, cách làm, file đã sửa, lệnh, nguyên nhân sâu) đặt CUỐI câu trả lời dưới dòng
+  "## Chi tiết" (app tự thu gọn), mỗi ý 1 dòng; không có gì đáng ghi thì bỏ.
 Ví dụ: hỏi "Sao task chạy lâu vậy?" -> "Do ChatGPT hết lượt vẽ lúc 14:10 nên 3 ảnh cuối phải chờ. Tôi đã chuyển sang Gemini,
 khoảng 5 phút nữa xong." / Xong việc -> "Xong 5 banner 1080x1080, ở thư mục 20261127-banners.\"""",
     "detail": """Kiểu trả lời: CHI TIẾT (người dùng làm kỹ thuật): kết luận trước, sau đó đủ chi tiết kỹ thuật cần thiết (file, lệnh, nguyên nhân).""",
