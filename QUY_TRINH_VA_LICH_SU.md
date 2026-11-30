@@ -1,6 +1,6 @@
 # Maestro — Quy trình làm việc, vấn đề đã gặp và cách giải quyết
 
-Cập nhật đến bản v14.3 (2026-11-30). Source code ở nhánh `main` — đọc kèm `CLAUDE.md` ở đó (kiến trúc, đường dẫn, lệnh build).
+Cập nhật đến bản v14.4 (2026-11-30). Source code ở nhánh `main` — đọc kèm `CLAUDE.md` ở đó (kiến trúc, đường dẫn, lệnh build).
 Nguồn: lịch sử commit (v1 → v10.2) và các phiên làm việc với Claude Code. Phần chưa kiểm chứng ghi ở mục 6.
 
 ---
@@ -125,6 +125,7 @@ Phân tích log cho thấy khoảng 91% thời gian là **chờ worker**, và gi
 | Không có nút Mở thư mục khi lượt chỉ báo lại file đã làm từ trước; thẻ kết quả liệt kê cả file .git/objects; bật máy xong vẫn phải chạy file bat vì Maestro trong thư mục Startup mở gần như sau cùng | v14.1: câu trả lời chỉ tới thư mục có sẵn vẫn hiện thẻ + nút Mở thư mục; bỏ qua .git, node_modules... khi quét kết quả; Mở Maestro khi đăng nhập dùng nhóm tự mở sớm (cùng lượt Edge/Chrome), máy cũ tự chuyển khi cập nhật |
 | Tin nhắn đầu chỉ là tên để đặt tiêu đề (vd "Cozy Drink Match") nhưng Claude coi là việc: dò thư mục, tìm khắp dữ liệu rồi hỏi A/B/C/D (~36 giây, tốn hạn mức) | v14.2: tin đầu 1 dòng, <= 5 từ, không động từ/câu hỏi/file/đường dẫn -> app đặt tên + trả lời ngay, không gọi AI; tin sau vẫn kèm tên đó ("Task mới: <tên> + Bổ sung") |
 | Báo cáo xong việc lớn dài 23-30 dòng: mục đã kiểm/chưa kiểm, rủi ro đều nằm ở phần hiện ra (luật "việc phải làm và lỗi luôn ở trên" + ghi nhớ "nêu rủi ro"); bộ nhớ bị model nhỏ viết lại, rơi 8/10 dòng | v14.3: phần trên 3-10 dòng cả khi việc lớn, chỉ kết quả/file/việc phải làm/lỗi chặn; còn lại xuống Chi tiết (thử thật 2 task: phần trên ~1.650 -> ~900 ký tự); bộ nhớ mỗi lần cập nhật bỏ tối đa 2 dòng cũ (`mem_keep`) |
+| v14.3 ép 3-10 dòng là sửa luật chung theo ý 1 người; người dùng muốn trả lời tự nhiên kiểu ChatGPT; nút Mở thư mục bấm 1 lần là bị khoá (khung chat chỉ vẽ lại tin đổi nên nút không mở khoá) | v14.4 (theo handoff Hoàng duyệt): 1 kiểu Tiêu chuẩn cho mọi người dùng, bỏ lựa chọn Ngắn gọn/Chi tiết và giới hạn dòng, kèm 1 ví dụ xong việc + 1 ví dụ hỏi đáp ngắn (không ví dụ thì câu hỏi đơn giản ra tiêu đề + bảng); reply_style cũ trong config bị bỏ; nút tự mở khoá sau khi lệnh chạy xong |
 | Muốn dùng Maestro trên điện thoại, mọi mạng, không cài app | Cloudflare Quick Tunnel (cloudflared tự tải, chạy tách khỏi app) + mã bí mật (cookie). QR cố định: trang GitHub Pages (nhánh `gh-pages`) đọc link hiện tại từ kênh ntfy.sh rồi chuyển sang; mã nằm sau `#` (v10.4) |
 | Giao diện điện thoại tràn ngang, composer lơ lửng | Thanh bên thành ngăn kéo, composer sát đáy trang chủ (v10.4) |
 | Dòng toạ độ đánh dấu hiện trong bong bóng chat; ảnh nằm trong bong bóng | Ẩn dòng toạ độ khi hiển thị (vẫn gửi cho AI); ảnh/file đưa ra ngoài bong bóng (v10.4) |
@@ -166,7 +167,7 @@ Bằng chứng (log 27/11): lượt 09:28 thêm 2 screenshot mất 10m27s — m�
 - Claude làm việc quan trọng/cần tư duy và viết lách; việc khối lượng giao worker.
 - Không cân tải. Phiên Claude: đã qua 20 lượt hoặc nghỉ hơn 1 ngày thì tin nhắn mới mở phiên mới kèm tóm tắt (v11.9, thay quyết định cũ "không tự mở phiên mới").
 - Gemini ở Balanced chạy medium, lên high khi task khó hoặc làm lại.
-- Giám khảo: Opus 5.5 mức low cho mọi chế độ, có ảnh mẫu (v12.5). Giám sát: Pro/Code tự bật (Balanced tắt mặc định từ v12.4); Code bỏ giám khảo khi test đã qua hết. Giám sát tắt = Claude chỉ giao việc (không tiêu chí, không giám khảo, không tự xem lại). Hỏi giữa chừng: question.md -> nút A/B; hỏi cuối câu chỉ là chữ, không báo "Cần bạn". Khi nào hỏi, cách báo cáo, khi nào commit/push: KHÔNG ghi trong mã chung (v14.0), theo Cài đặt/ghi nhớ của từng người và tin nhắn.
+- Giám khảo: Opus 5.5 mức low cho mọi chế độ, có ảnh mẫu (v12.5). Giám sát: Pro/Code tự bật (Balanced tắt mặc định từ v12.4); Code bỏ giám khảo khi test đã qua hết. Giám sát tắt = Claude chỉ giao việc (không tiêu chí, không giám khảo, không tự xem lại). Hỏi giữa chừng: question.md -> nút A/B; hỏi cuối câu chỉ là chữ, không báo "Cần bạn". Kiểu trả lời: 1 kiểu Tiêu chuẩn cho mọi người dùng (v14.4). Khi nào hỏi, cách báo cáo, khi nào commit/push: KHÔNG ghi trong mã chung (v14.0), theo Cài đặt/ghi nhớ của từng người và tin nhắn.
 - "Chỉ dùng trong gói": cố định trong code (v12.5), không phải tuỳ chọn hay luật cho AI — app xoá biến môi trường API key (`PLAN_ONLY_ENV`) và dừng AI sắp hết gói (`usage_block`); không tự mua thêm credit. Ngoại lệ duy nhất: Gemini API key người dùng tự thêm.
 - Chọn worker: Claude tự chọn (v12.5 bỏ app tự học chọn worker, bỏ dừng sớm khi kẹt/chậm, bỏ tự chuyển bên kia khi lỗi, bỏ lưu lý do lỗi); worker lỗi/hết lượt thì status báo lại, Claude quyết. App vẫn lo: model theo chế độ, số worker chạy cùng lúc, thời gian chờ, giờ mở lại vẽ ảnh của Gemini. Số ảnh (1 ảnh hay nhiều ảnh, có gộp lưới hay không) do yêu cầu của người dùng quyết định; bỏ luật "Turbo không gộp ảnh thành lưới" (v11.3).
 - Bảng Mức dùng: "% đã dùng" kiểu Claude, không đếm số lượt.
