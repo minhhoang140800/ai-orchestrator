@@ -1,6 +1,6 @@
 # Maestro — Quy trình làm việc, vấn đề đã gặp và cách giải quyết
 
-Cập nhật đến bản v14.4 (2026-11-30). Source code ở nhánh `main` — đọc kèm `CLAUDE.md` ở đó (kiến trúc, đường dẫn, lệnh build).
+Cập nhật đến bản v14.5 (2026-11-30). Source code ở nhánh `main` — đọc kèm `CLAUDE.md` ở đó (kiến trúc, đường dẫn, lệnh build).
 Nguồn: lịch sử commit (v1 → v10.2) và các phiên làm việc với Claude Code. Phần chưa kiểm chứng ghi ở mục 6.
 
 ---
@@ -126,6 +126,7 @@ Phân tích log cho thấy khoảng 91% thời gian là **chờ worker**, và gi
 | Tin nhắn đầu chỉ là tên để đặt tiêu đề (vd "Cozy Drink Match") nhưng Claude coi là việc: dò thư mục, tìm khắp dữ liệu rồi hỏi A/B/C/D (~36 giây, tốn hạn mức) | v14.2: tin đầu 1 dòng, <= 5 từ, không động từ/câu hỏi/file/đường dẫn -> app đặt tên + trả lời ngay, không gọi AI; tin sau vẫn kèm tên đó ("Task mới: <tên> + Bổ sung") |
 | Báo cáo xong việc lớn dài 23-30 dòng: mục đã kiểm/chưa kiểm, rủi ro đều nằm ở phần hiện ra (luật "việc phải làm và lỗi luôn ở trên" + ghi nhớ "nêu rủi ro"); bộ nhớ bị model nhỏ viết lại, rơi 8/10 dòng | v14.3: phần trên 3-10 dòng cả khi việc lớn, chỉ kết quả/file/việc phải làm/lỗi chặn; còn lại xuống Chi tiết (thử thật 2 task: phần trên ~1.650 -> ~900 ký tự); bộ nhớ mỗi lần cập nhật bỏ tối đa 2 dòng cũ (`mem_keep`) |
 | v14.3 ép 3-10 dòng là sửa luật chung theo ý 1 người; người dùng muốn trả lời tự nhiên kiểu ChatGPT; nút Mở thư mục bấm 1 lần là bị khoá (khung chat chỉ vẽ lại tin đổi nên nút không mở khoá) | v14.4 (theo handoff Hoàng duyệt): 1 kiểu Tiêu chuẩn cho mọi người dùng, bỏ lựa chọn Ngắn gọn/Chi tiết và giới hạn dòng, kèm 1 ví dụ xong việc + 1 ví dụ hỏi đáp ngắn (không ví dụ thì câu hỏi đơn giản ra tiêu đề + bảng); reply_style cũ trong config bị bỏ; nút tự mở khoá sau khi lệnh chạy xong |
+| Ảnh xem trước vỡ, bấm tên file/menu chuột phải không chạy (v14.0 lỡ xoá `out_file`); mỗi nhóm chỉ 1 thư mục `YYYYMMDD-<nhóm>`, sửa lại thì bản cũ bị dồn vào `_ban_cu` nên khó biết lần nào đổi gì; Mở thư mục mở thư mục task thay vì thư mục chứa sản phẩm; Đang làm chỉ hiện "Giao S1 cho ChatGPT" | v14.5 (Hoàng duyệt): khôi phục `out_file` + test quét lời gọi hàm không tồn tại; xuất file như ChatGPT: mỗi lượt 1 thư mục nhóm (`ASO`, lượt sau `ASO_2`, `_3`; bản cũ để nguyên; `group_dir` + `.work/.turn`, khoá khi nhiều worker song song), bỏ tiền tố ngày, có số phiên bản thì nhóm `<Tên>-v<bản>`, lệnh `outdir <nhóm>` cho file Claude tự làm; `_ban_cu` chỉ còn trong 1 lượt; thẻ kết quả mở thẳng thư mục nhóm khi mọi sản phẩm (bỏ qua `code/`) chung 1 nhóm (`odir`); Đang làm hiện "ChatGPT: <việc>" từ dòng đầu đề bài; bỏ dòng tốn % phiên |
 | Muốn dùng Maestro trên điện thoại, mọi mạng, không cài app | Cloudflare Quick Tunnel (cloudflared tự tải, chạy tách khỏi app) + mã bí mật (cookie). QR cố định: trang GitHub Pages (nhánh `gh-pages`) đọc link hiện tại từ kênh ntfy.sh rồi chuyển sang; mã nằm sau `#` (v10.4) |
 | Giao diện điện thoại tràn ngang, composer lơ lửng | Thanh bên thành ngăn kéo, composer sát đáy trang chủ (v10.4) |
 | Dòng toạ độ đánh dấu hiện trong bong bóng chat; ảnh nằm trong bong bóng | Ẩn dòng toạ độ khi hiển thị (vẫn gửi cho AI); ảnh/file đưa ra ngoài bong bóng (v10.4) |
