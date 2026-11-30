@@ -388,7 +388,7 @@ class V124(unittest.TestCase):
 
 
 class Folders(unittest.TestCase):
-    """Thư mục kết quả: '<số thứ tự> - <tên đoạn chat>'; mỗi lần xuất: thư mục con YYYYMMDD-<tên>."""
+    """Thư mục kết quả: '<số thứ tự> - <tên đoạn chat>'; mỗi lượt xuất: thư mục con <nhóm>, lượt sau <nhóm>_2..."""
     def test_numbering(self):
         out = Path(NS["CFG"]["output"]) / "fold-test"
         out.mkdir(exist_ok=True)
@@ -409,8 +409,11 @@ class Folders(unittest.TestCase):
         t = {"id": "F1", "text": "x", "mode": "balanced", "folder": "01 - Thử", "watch": False}
         NS["write_claude_md"](t)
         md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
-        self.assertIn("OUTPUT/<YYYYMMDD>-<nhóm>", md)
-        self.assertIn("<YYYYMMDD>-icons", md)                      # không chèn ngày thật (hướng dẫn khỏi đổi mỗi ngày)
+        self.assertIn("OUTPUT/<nhóm>", md)
+        self.assertIn("<nhóm>_2", md)                              # lượt sau: app tự đánh số
+        self.assertIn("NoteTasker-v2.6.8", md)                     # có số phiên bản: đặt theo phiên bản
+        self.assertIn("outdir <nhóm>", md)                         # file Claude tự làm: cùng thư mục lượt này
+        self.assertNotIn("YYYYMMDD", md)                           # bỏ tiền tố ngày
 
 
 class Accounts(unittest.TestCase):
@@ -508,7 +511,7 @@ class CodeDrawn(unittest.TestCase):
 
 
 class Export(unittest.TestCase):
-    """File worker làm ra chuyển thẳng vào <OUTPUT>/<YYYYMMDD>-<tên việc>; sổ sách ở lại nháp .work."""
+    """File worker làm ra chuyển thẳng vào <OUTPUT>/<nhóm> (lượt sau <nhóm>_2); sổ sách ở lại nháp .work."""
     def test_move_products(self):
         out_root = Path(tempfile.mkdtemp()) / "01 - Thử"
         proj = out_root / ".work"
@@ -520,8 +523,9 @@ class Export(unittest.TestCase):
         (v / "icon_2.png").write_bytes(b"x")
         (v / "_ve_bang_code" / "bad.png").write_bytes(b"x")
         st = {"status": "completed"}
+        (proj / ".turn").write_text("T1", encoding="utf-8")
         NS["export_products"](st, v, v.parent, proj)
-        dst = out_root / (time.strftime("%Y%m%d") + "-icons")              # gom theo nhóm (đoán từ tên việc)
+        dst = out_root / "icons"                                             # gom theo nhóm (đoán từ tên việc), không tiền tố ngày
         self.assertEqual(st["export_dir"], str(dst))
         self.assertEqual(st["files"], ["icon_1.png", "icon_2.png"])
         self.assertTrue((dst / "icon_2.png").exists() and not (v / "icon_1.png").exists())
@@ -549,7 +553,7 @@ class Export(unittest.TestCase):
         (g / "a.png").write_bytes(b"x")
         st5 = {"status": "completed"}
         NS["export_products"](st5, g, g.parent, proj, "screenshots")
-        self.assertTrue(st5["export_dir"].endswith("-screenshots"))
+        self.assertEqual(st5["export_dir"], str(out_root / "screenshots"))
         self.assertEqual(NS["export_group"](Path("SS1_blur_v3")), "screenshots")
         self.assertEqual(NS["export_group"](Path("concept_boards_v2")), "concept_boards")
         self.assertEqual(len([d for d in out_root.iterdir() if d.name != ".work"]), 2)   # chỉ 2 thư mục: icons + screenshots
@@ -559,6 +563,63 @@ class Export(unittest.TestCase):
         (v3 / "x.png").write_bytes(b"z")
         NS["export_products"](st3, v3, v.parent, proj)
         self.assertNotIn("export_dir", st3)                                  # lỗi: không chuyển
+
+    def test_new_turn_new_folder(self):
+        """Lượt 1 -> ASO; lượt sau sửa hàng loạt -> ASO_2 (ASO để nguyên); cùng lượt: các việc chung 1 thư mục; phiên bản: theo tên."""
+        out_root = Path(tempfile.mkdtemp()) / "03 - Idle Clicker"
+        proj = out_root / ".work"
+        proj.mkdir(parents=True)
+
+        def run(job, name, data, group="ASO"):
+            v = proj / "work" / job / f"v{len(list((proj / 'work' / job).glob('v*'))) + 1 if (proj / 'work' / job).is_dir() else 1}"
+            v.mkdir(parents=True)
+            (v / name).write_bytes(data)
+            st = {"status": "completed"}
+            NS["export_products"](st, v, v.parent, proj, group)
+            NS["wjson"](v / "status.json", st)
+            return st
+
+        (proj / ".turn").write_text("T1", encoding="utf-8")
+        self.assertEqual(run("S1", "ss1.png", b"a")["export_dir"], str(out_root / "ASO"))
+        self.assertEqual(run("S2", "ss2.png", b"b")["export_dir"], str(out_root / "ASO"))     # cùng lượt: chung thư mục
+        (proj / ".turn").write_text("T2", encoding="utf-8")                                  # lượt mới
+        st = run("S1", "ss1.png", b"c")
+        self.assertEqual(st["export_dir"], str(out_root / "ASO_2"))
+        self.assertEqual(st["files"], ["ss1.png"])
+        self.assertEqual((out_root / "ASO" / "ss1.png").read_bytes(), b"a")                  # bản cũ để nguyên
+        self.assertFalse((out_root / "ASO" / "_ban_cu").exists())
+        self.assertEqual(run("S3", "ss3.png", b"d")["export_dir"], str(out_root / "ASO_2"))
+        self.assertEqual(NS["group_dir"](proj, "ASO", create=False), out_root / "ASO_2")
+        (proj / ".turn").write_text("T3", encoding="utf-8")
+        self.assertIsNone(NS["group_dir"](proj, "ASO", create=False))                       # lượt mới chưa xuất gì
+        self.assertEqual(run("S1", "ss1.png", b"e")["export_dir"], str(out_root / "ASO_3"))
+        self.assertEqual(run("B1", "app.apk", b"x", "NoteTasker-v2.6.8")["export_dir"], str(out_root / "NoteTasker-v2.6.8"))
+        self.assertFalse((proj / ".groups.lock").exists())                                  # khoá đã gỡ
+
+    def test_parallel_same_group(self):
+        """Nhiều worker cùng nhóm xong cùng lúc trong 1 lượt: chung 1 thư mục, không tách ASO/ASO_2."""
+        import threading
+        out_root = Path(tempfile.mkdtemp()) / "04 - Song song"
+        proj = out_root / ".work"
+        proj.mkdir(parents=True)
+        (out_root / "ASO").mkdir()                                           # lượt trước đã có ASO
+        (proj / ".turn").write_text("T9", encoding="utf-8")
+        res = []
+        ths = [threading.Thread(target=lambda: res.append(NS["group_dir"](proj, "ASO"))) for _ in range(8)]
+        [x.start() for x in ths]
+        [x.join() for x in ths]
+        self.assertEqual(set(res), {out_root / "ASO_2"})
+
+    def test_product_dir(self):
+        """Thẻ kết quả: sản phẩm chung 1 thư mục nhóm (bỏ qua code/ của Code mode) -> nút Mở thư mục mở thẳng thư mục đó."""
+        t = {"id": "PD1", "folder": "05 - LoS"}
+        od = NS["out_dir"](t)
+        (od / "LoS-v1.4.2").mkdir(parents=True, exist_ok=True)
+        pd = NS["product_dir"]
+        self.assertEqual(pd(t, ["LoS-v1.4.2/a.apk", "code/agent/x.py"], ""), str(od / "LoS-v1.4.2"))
+        self.assertEqual(pd(t, ["LoS-v1.4.2/a.apk", "docs/b.md"], ""), "")         # nhiều nhóm: mở thư mục task
+        self.assertEqual(pd(t, ["a.apk"], ""), "")                                  # file ở gốc
+        self.assertEqual(pd(t, ["LoS-v1.4.2/a.apk"], "D:/khac"), "")                # nơi người dùng chỉ định: giữ nguyên
 
     def test_not_in_task_dir(self):
         v = Path(tempfile.mkdtemp()) / "work" / "S1" / "v1"
@@ -875,8 +936,8 @@ class AskUser(unittest.TestCase):
             NS["wjson"](w / "work" / "SS8" / "v2" / "status.json", {"status": "running", "args": ["--group", "screenshots"]})
             self.assertEqual(NS["open_sub_dir"]("SD1", "SS8"), {"ok": True})
             self.assertEqual(opened[-1], w.parent)                            # đang chạy, chưa có nhóm: thư mục kết quả, không mở work/
-            grp = w.parent / "20261126-screenshots"
-            grp.mkdir()
+            (w / ".turn").write_text("T1", encoding="utf-8")
+            grp = NS["group_dir"](w, "screenshots")                          # lượt này đã cấp thư mục nhóm
             NS["open_sub_dir"]("SD1", "SS8")
             self.assertEqual(opened[-1], grp)                                 # đang chạy: mở thư mục nhóm sẽ nhận file
             exp = w.parent / "20261127-khac"
@@ -1005,6 +1066,55 @@ class V140(unittest.TestCase):
         for x in ("- A một", "- B hai", "- C ba", "- D bốn", "- E năm", "- F sáu"):
             self.assertIn(x, r)
         self.assertEqual(k("", "## Cách làm việc\n- F sáu"), "## Cách làm việc\n- F sáu")
+
+    def test_out_file(self):
+        """Ảnh xem trước / mở file kết quả (out_file bị xoá nhầm ở v14.0 -> ảnh vỡ)."""
+        d = Path(_TMP) / "of_test"
+        (d / "sub").mkdir(parents=True, exist_ok=True)
+        (d / "sub" / "a.mat.png").write_bytes(b"x")
+        (Path(_TMP) / "secret.png").write_bytes(b"x")
+        NS["TASKS"]["OF1"] = {"id": "OF1", "messages": [{"role": "claude", "dir": str(d), "files": ["sub/a.mat.png", "../secret.png"]}]}
+        try:
+            f = NS["out_file"]("OF1", "0", "sub/a.mat.png")
+            self.assertTrue(f and f.name == "a.mat.png")
+            self.assertIsNone(NS["out_file"]("OF1", "0", "../secret.png"))    # không ra ngoài thư mục câu trả lời
+            self.assertIsNone(NS["out_file"]("OF1", "0", "khac.png"))         # file không thuộc câu trả lời
+            self.assertIsNone(NS["out_file"]("OF1", "9", "sub/a.mat.png"))
+        finally:
+            NS["TASKS"].pop("OF1", None)
+
+    def test_no_undefined_calls(self):
+        """Mọi hàm được gọi theo tên phải có định nghĩa (chung 1 không gian tên) -> bắt lỗi kiểu out_file bị xoá mà vẫn còn chỗ gọi."""
+        tree = ast.parse(assemble.assemble())
+        known = set(dir(builtins)) | set(NS)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ClassDef):
+                known.add(node.name)
+            elif isinstance(node, (ast.Import, ast.ImportFrom)):
+                known |= {(a.asname or a.name).split(".")[0] for a in node.names}
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                a = node.args
+                known |= {x.arg for x in a.args + a.kwonlyargs + a.posonlyargs} | {x.arg for x in (a.vararg, a.kwarg) if x}
+                known.add(node.name)
+            elif isinstance(node, ast.Lambda):
+                known |= {x.arg for x in node.args.args}
+            elif isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+                known.add(node.id)
+            elif isinstance(node, ast.arg):
+                known.add(node.arg)
+            elif isinstance(node, ast.ExceptHandler) and node.name:
+                known.add(node.name)
+        missing = sorted({n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                          and n.func.id not in known})
+        self.assertEqual(missing, [], f"gọi hàm không có định nghĩa: {missing}")
+
+    def test_activity_agent_prefix(self):
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+        self.assertIn('const subLine = ', ui)                              # "ChatGPT: Đang tạo ảnh x.png"
+        self.assertIn('pmName(t) + ": " + x', ui)                          # bước trong Activity có tên AI
+        self.assertNotIn("costTxt", ui)                                     # bỏ dòng "tốn ≈ %"
+        self.assertIn("Dòng đầu = việc cần làm", NS["CODE_MD"] if "Dòng đầu = việc cần làm" in NS.get("CODE_MD", "") else
+                      (SRC / "core" / "prompts.py").read_text(encoding="utf-8"))
 
     def test_title_only(self):
         st = {"kind": "start"}

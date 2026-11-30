@@ -79,9 +79,8 @@ def open_sub_dir(tid, sub):
     if not ex:                                   # việc đang chạy / chưa xuất file: mở thư mục nhóm sẽ nhận file (không mở nháp work/)
         args = next((x.get("args") for x in sts if x.get("args")), None) or []
         grp = args[args.index("--group") + 1] if "--group" in args and args.index("--group") + 1 < len(args) else ""
-        g = export_group(Path(sub), grp)
-        old = sorted((p for p in wdir(t).parent.glob("*-" + g) if p.is_dir() and re.fullmatch(r"\d{8}-" + re.escape(g), p.name)), reverse=True)
-        ex = str(old[0]) if old else None
+        gd = group_dir(wdir(t), export_group(Path(sub), grp), create=False)   # thư mục nhóm đã cấp cho lượt này
+        ex = str(gd) if gd else None
     if not ex and not vs:
         return {"error": "Thư mục việc này đã được dọn (task xong: file nằm trong thư mục kết quả)"}
     open_path(ex or wdir(t).parent)              # chưa có thư mục nhóm: mở thư mục kết quả của task
@@ -242,11 +241,12 @@ def act(tid, action, text="", files=None, template="", urgent=False):
             t["title"] = text[:80]
             t["renamed"] = True
         elif action == "open" and text and Path(text).is_dir() and any(
-                m.get("dir") == text for m in t.get("messages", [])):
+                text in (m.get("dir"), m.get("odir")) for m in t.get("messages", [])):
             open_path(Path(text))
             return {"ok": True}
         elif action == "open":                         # lần xuất gần nhất ra nơi người dùng chỉ định (ổ chung...) -> mở nơi đó
-            last = next((m["dir"] for m in reversed(t.get("messages", [])) if m.get("dir") and Path(m["dir"]).is_dir()), None)
+            last = next((m.get("odir") or m["dir"] for m in reversed(t.get("messages", []))
+                         if (m.get("odir") or m.get("dir")) and Path(m.get("odir") or m["dir"]).is_dir()), None)
             open_path(Path(last) if last else out_dir(t) if CFG.get("output") and out_dir(t).exists() else tdir(t))
             return {"ok": True}
         elif action == "delete" and s not in ("running", "queued"):

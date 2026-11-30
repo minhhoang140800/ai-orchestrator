@@ -224,7 +224,7 @@ def start_run(t):
         tmsg(t, "claude", ("Chưa cài Claude Code" if pm == "claude" else "Chưa cài ChatGPT (Codex)") if not exe
              else "Chưa chọn thư mục kết quả (Cài đặt → Set up)", kind="error")
         return tsave(t)
-    if not t.get("folder"):                   # [<dự án>/]<số thứ tự> - <tên đoạn chat>; mỗi lần xuất: thư mục con YYYYMMDD-<tên>
+    if not t.get("folder"):                   # [<dự án>/]<số thứ tự> - <tên đoạn chat>; mỗi lần xuất: thư mục con <nhóm>, <nhóm>_2...
         pj = project_of(t)
         t["folder"] = next_folder(Path(safe_name(pj["name"], 60)) if pj else Path(), t["title"])
     out_dir(t).mkdir(parents=True, exist_ok=True)
@@ -241,6 +241,11 @@ def start_run(t):
     q = d / "question.md"
     if q.exists():
         q.unlink()
+    try:                                        # mã lượt: worker xuất file lượt này vào <nhóm>, lượt sau <nhóm>_2... (group_dir)
+        d.mkdir(parents=True, exist_ok=True)
+        (d / ".turn").write_text(str(int(time.time() * 1000)), encoding="utf-8")
+    except OSError as e:
+        dlog(f"turn {t.get('id')}: {e}")
     ef = (wdir(t) / "tasks" / "effort.txt")
     hard = t.get("mode") == "pro" and ef.exists() and ef.read_text("utf-8", "ignore").strip() == "xhigh"
     code = t.get("kind") == "code"
@@ -369,6 +374,25 @@ def path_in_text(text, avoid=None):
     return found[0] if found else None
 
 
+def out_file(tid, idx, name):
+    """File kết quả gắn với 1 câu trả lời (chỉ trong thư mục của câu trả lời đó) -> ảnh xem trước, mở file, menu chuột phải.
+    (Lỡ bị xoá ở v14.0 -> ảnh xem trước vỡ, bấm tên file không mở được; khôi phục ở v14.5.)"""
+    t = TASKS.get(tid)
+    try:
+        m = t["messages"][int(idx)]
+    except Exception:
+        return None
+    if name not in (m.get("files") or []):
+        return None
+    base = Path(m["dir"]) if m.get("dir") else out_dir(t)
+    f = (base / name).resolve()
+    try:
+        f.relative_to(base.resolve())
+    except ValueError:
+        return None
+    return f if f.is_file() else None
+
+
 def new_files(t, since, text=""):
     """File mới tạo trong lượt làm; trả (danh sách, thư mục để mở). Câu trả lời nêu thư mục NGOÀI thư mục mặc định (người dùng
     chỉ định, vd ổ chung) và ở đó có file mới -> mở đúng nơi đó, kể cả khi thư mục mặc định cũng có bản sao."""
@@ -397,6 +421,19 @@ def new_files(t, since, text=""):
         if fs:
             return fs[:30], str(d)
     return [], ""
+
+
+def product_dir(t, fs, fd):
+    """Nút Mở thư mục của thẻ kết quả: file mới nằm trong thư mục task mà mọi sản phẩm (bỏ qua code của Code mode: code/...)
+    chung 1 thư mục nhóm (vd ASO_2, NoteTasker-v2.6.8) -> mở thẳng thư mục đó. Nhiều nhóm / file ở gốc -> "" (mở thư mục task)."""
+    if fd or not fs or not t.get("folder"):
+        return ""
+    ps = [f for f in fs if f.split("/")[0] != "code"]
+    tops = {f.split("/")[0] for f in ps}
+    if not ps or len(tops) != 1 or any("/" not in f for f in ps):
+        return ""
+    p = out_dir(t) / tops.pop()
+    return str(p) if p.is_dir() else ""
 
 
 def codex_event(t, ev, cx):
@@ -539,7 +576,7 @@ def watch(t, p, nxt):
                 rt = strip_ask(rt)               # với question.md (trước đây bị lặp 2 lần và mất nút bấm)
                 qt = (rt + "\n\n" + qt) if rt else qt
             fs, fd = new_files(t, since, qt)
-            tmsg(t, "claude", qt, kind="question", q=q_only, files=fs, dir=fd)
+            tmsg(t, "claude", qt, kind="question", q=q_only, files=fs, dir=fd, odir=product_dir(t, fs, fd))
         elif rc0 == 0 and result and not result.get("is_error"):
             end_work(t, "done")
             t["status"] = "done"
@@ -548,7 +585,7 @@ def watch(t, p, nxt):
             fs, fd = new_files(t, since, rt)
             # câu hỏi cuối câu trả lời (không qua question.md): chỉ là chữ - KHÔNG chuyển "Chờ bạn trả lời", không thông báo,
             # không nút bấm. Nút A/B chỉ dành cho câu hỏi ngắt giữa chừng (question.md).
-            tmsg(t, "claude", rt, files=fs, dir=fd)
+            tmsg(t, "claude", rt, files=fs, dir=fd, odir=product_dir(t, fs, fd))
             if asks_user(rt):                  # hỏi cuối câu: giữ nháp (người dùng có thể bảo làm tiếp); bộ nhớ: theo lượt
                 threading.Thread(target=mem_maybe, args=(t,), daemon=True).start()
             else:

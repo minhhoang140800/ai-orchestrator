@@ -212,15 +212,15 @@ khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) 
 
 ## Thư mục
 - Nháp: thư mục hiện tại (bị xoá khi task xong). File người dùng gửi: {tdir(t) / "input"}
-- OUTPUT (sản phẩm): {out_dir(t)} (người dùng chỉ định nơi khác thì lưu đúng nơi đó và ghi đường dẫn đầy đủ trong câu trả lời). Gom theo nhóm: OUTPUT/<YYYYMMDD>-<nhóm>
-  (vd <YYYYMMDD>-icons, ...-screenshots), việc cùng loại chung 1 thư mục. Giao worker kèm --group <nhóm>: app chuyển THẲNG file
-  vào đó (bản trước vào _ban_cu/), kiểm/sửa ngay tại chỗ. File tự làm: ghi thẳng vào thư mục nhóm. Xong task: xoá file thử.
+- OUTPUT (sản phẩm): {out_dir(t)} (người dùng chỉ định nơi khác thì lưu đúng nơi đó và ghi đường dẫn đầy đủ trong câu trả lời). Mỗi lượt 1 thư mục nhóm: OUTPUT/<nhóm> (vd ASO),
+  lượt sau app tự tạo <nhóm>_2, _3 (bản cũ để nguyên; không tự đánh số/thêm ngày). Có số phiên bản (lấy từ file dự án) -> nhóm <Tên>-v<bản> (vd NoteTasker-v2.6.8).
+  Worker: --group <nhóm>, app chuyển THẲNG file vào đó; file tự làm: ghi vào thư mục do "{py}" "{app}" outdir <nhóm> in ra. Xong task: xoá file thử.
 - Đọc được mọi ổ ({', '.join(drives())}). Chỉ sửa file có sẵn ở nơi khác khi người dùng yêu cầu sửa chính file đó; app chặn
   xoá/di chuyển file ngoài thư mục task và OUTPUT. Sản phẩm task trước (dùng lại): {STORE / "registry.json"}
 
 ## Worker
 {chr(10).join('- ' + desc[w] for w in on) or '- (không có — tự làm)'}
-Đề bài: tasks/<ID>.md (worker KHÔNG thấy cuộc trò chuyện). Dòng đầu = tên ngắn, rồi 4 phần: Mục tiêu / Bối cảnh (thông tin,
+Đề bài: tasks/<ID>.md (worker KHÔNG thấy cuộc trò chuyện). Dòng đầu = việc cần làm, ngắn (vd: Tạo ảnh screenshot1_fix.png; app hiện "ChatGPT: Đang tạo ảnh..."), rồi 4 phần: Mục tiêu / Bối cảnh (thông tin,
 file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điều không được làm) / Xong khi (điều kiện kiểm được). Rồi chạy:
   "{py}" "{app}" worker codex  --task tasks/S1.md --out work/S1 [--group <nhóm>] [--edit <thư mục>] [--drive] [--bg]
   "{py}" "{app}" worker gemini --task tasks/S2.md --out work/S2 [--group <nhóm>] [--write] [--edit <thư mục>] [--hard] [--bg]

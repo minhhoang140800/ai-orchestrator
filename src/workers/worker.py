@@ -127,10 +127,74 @@ def export_group(out, group="", files=()):
     return safe_name(g, 40)
 
 
+def _group_n(g, name):
+    """Số thứ tự lần xuất của thư mục nhóm: 'ASO' -> 1, 'ASO_3' -> 3, tên khác -> 0."""
+    if name.lower() == g.lower():
+        return 1
+    m = re.fullmatch(re.escape(g) + r"_(\d+)", name, re.I)
+    return int(m.group(1)) if m else 0
+
+
+def group_dir(proj, g, create=True):
+    """Thư mục nhóm của LƯỢT hiện tại (như ChatGPT: mỗi lần xuất 1 thư mục, bản cũ để nguyên): lượt đầu <OUTPUT>/ASO,
+    lượt sau (sửa hàng loạt) ASO_2, ASO_3...; các việc trong cùng lượt (kể cả giám khảo tự giao sửa) chung 1 thư mục.
+    Có số phiên bản thì Claude đặt luôn trong tên nhóm (NoteTasker-v2.6.8). Lượt = .work/.turn (app ghi mỗi lượt);
+    nhóm đã cấp cho lượt nào ghi ở .work/.groups.json (có khoá: nhiều worker chạy song song cùng nhóm không tách 2 thư mục).
+    create=False: chỉ tra (None nếu lượt này chưa có)."""
+    base = proj.parent
+    try:
+        turn = (proj / ".turn").read_text("utf-8").strip()
+    except OSError:
+        turn = ""
+    reg, lock = proj / ".groups.json", proj / ".groups.lock"
+    fd = None
+    for _ in range(100):                               # khoá tối đa ~10 giây; khoá bỏ quên (>30 giây) thì gỡ
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            break
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 30:
+                    lock.unlink()
+                    continue
+            except OSError:
+                pass
+            time.sleep(0.1)
+        except OSError:
+            break
+    try:
+        m = rjson(reg, {}) or {}
+        e = m.get(g) or {}
+        if e.get("turn") == turn and e.get("dir") and (base / e["dir"]).is_dir():
+            return base / e["dir"]
+        if not create:
+            return None
+        ns = [_group_n(g, d.name) for d in base.iterdir() if d.is_dir()] if base.is_dir() else []
+        n = max(ns, default=0)
+        if not turn and n:                             # chạy ngoài lượt (không có .turn): dùng thư mục mới nhất của nhóm
+            name = g if n == 1 else f"{g}_{n}"
+        else:
+            name = g if n == 0 else f"{g}_{n + 1}"
+        (base / name).mkdir(parents=True, exist_ok=True)
+        m[g] = {"turn": turn, "dir": name}
+        try:
+            wjson(reg, m)
+        except Exception as ex:
+            dlog(f"group_dir {reg}: {ex}")
+        return base / name
+    finally:
+        if fd is not None:
+            os.close(fd)
+            try:
+                lock.unlink()
+            except OSError:
+                pass
+
+
 def export_products(st, v, out, proj, group=""):
-    """File sản phẩm của việc vừa xong -> chuyển THẲNG ra thư mục kết quả của task, gom theo nhóm: <OUTPUT>/<YYYYMMDD>-<nhóm>
-    (vd icons, screenshots; mọi việc cùng nhóm chung 1 thư mục, không mỗi việc/mỗi lần sửa 1 thư mục).
-    Lần sửa (vN>1) của cùng việc: bản mới giữ tên file, bản trước chuyển vào <nhóm>/_ban_cu/ (không ghi đè, không mất).
+    """File sản phẩm của việc vừa xong -> chuyển THẲNG ra thư mục kết quả của task, gom theo nhóm và theo lượt:
+    <OUTPUT>/<nhóm>, lượt sau <nhóm>_2... (group_dir; mọi việc cùng nhóm trong 1 lượt chung 1 thư mục).
+    Lần sửa (vN>1) của cùng việc TRONG CÙNG lượt: bản mới giữ tên file, bản trước chuyển vào <nhóm>/_ban_cu/ (không ghi đè).
     Sổ sách (TASK.md, log, status.json, result.md) ở lại nháp .work, tự dọn khi task xong. Chỉ khi chạy trong task (.work),
     không áp dụng --edit."""
     if proj.name != ".work" or st.get("status") != "completed" or st.get("edit_dir"):
@@ -140,10 +204,7 @@ def export_products(st, v, out, proj, group=""):
     if not files:
         return
     n = int(v.name[1:]) if re.fullmatch(r"v\d+", v.name) else 1
-    g = export_group(out, group, files)
-    old = sorted((d for d in proj.parent.glob("*-" + g) if d.is_dir() and re.fullmatch(r"\d{8}-" + re.escape(g), d.name)), reverse=True)
-    dst = old[0] if old else proj.parent / (datetime.date.today().strftime("%Y%m%d") + "-" + g)   # nhóm đã có (hôm trước) -> dùng lại
-    dst.mkdir(parents=True, exist_ok=True)
+    dst = group_dir(proj, export_group(out, group, files))
     mine = set()                                       # file của chính việc này ở các lần trước (được thay bằng bản sửa)
     for pv in out.glob("v*/status.json"):
         ps = rjson(pv, {}) or {}

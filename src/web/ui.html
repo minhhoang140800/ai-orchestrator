@@ -118,7 +118,7 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .wbtn:hover{color:var(--ink,#222)}.wbtn.on{background:var(--ink,#222);border-color:var(--ink,#222);color:#fff}
 .wbtn[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:calc(100% + 6px);right:0;white-space:nowrap;background:#222;color:#fff;font-size:12px;padding:5px 8px;border-radius:6px;z-index:30;pointer-events:none}
 .umenu{position:fixed;left:12px;bottom:56px;width:300px;padding:10px 12px;z-index:40}
-.acost{font-size:12px;color:var(--mute);margin:2px 0 4px}
+
 .umenu .ur2{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;font-size:13px;padding:4px 0 0}
 .umenu .ur2 .ul{display:flex;flex-direction:column;min-width:0}.umenu .ur2 .ul small{font-size:11.5px;color:var(--mute);line-height:16px}
 .umenu .ur2 .uu{color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}.umenu .ur2.low .uu{color:var(--bad);font-weight:600}
@@ -2134,6 +2134,9 @@ async function sendNew() {
 }
 
 /* ---------------- task ---------------- */
+const lowFirst = (x) => /^\p{Lu}\p{Ll}/u.test(x || "") ? x[0].toLowerCase() + x.slice(1) : (x || "");     // "Tạo ảnh" -> "tạo ảnh", giữ "UA", "Map1"
+const pmName = (t) => (t && t.pm === "codex") ? "ChatGPT" : "Claude";        // AI quản lý của task
+const subLine = (s, who, live) => `${who}: ${live ? "Đang " + lowFirst(s.title || s.id) : (s.title || s.id)}`;   // "ChatGPT: Đang tạo ảnh x.png"
 const TOOL_STEP = /^(Chạy|Đọc|Ghi|Sửa|Tìm|Xem|Sub-agent|Cập nhật kế hoạch|Giao |Kiểm tra|ToolSearch|mcp__|Web|Đang khởi động)/;
 function workBlock(m, i) {
   // Trong chat chỉ hiện đầu mục quan trọng: việc đang làm (worker đang chạy, câu Claude báo đang làm gì);
@@ -2150,12 +2153,12 @@ function workBlock(m, i) {
   if (live) {
     const narr = (m.steps || []).filter((s) => !TOOL_STEP.test(s));
     const cur = narr[narr.length - 1];
-    if (cur) rows.push([`<span class="spin sm"></span>`, cur, "Claude"]);
-    subs.filter((s) => s.status === "running").forEach((s) => rows.push([`<span class="spin sm"></span>`, s.title || s.id, who(s.worker, s.model)]));
-    if (!rows.length) rows.push([`<span class="spin sm"></span>`, (m.steps || []).length ? m.steps[m.steps.length - 1] : "Đang khởi động…", ""]);
+    if (cur) rows.push([`<span class="spin sm"></span>`, pmName(T) + ": " + cur, ""]);
+    subs.filter((s) => s.status === "running").forEach((s) => rows.push([`<span class="spin sm"></span>`, subLine(s, who(s.worker, s.model), true), ""]));
+    if (!rows.length) rows.push([`<span class="spin sm"></span>`, (m.steps || []).length ? pmName(T) + ": " + m.steps[m.steps.length - 1] : "Đang khởi động…", ""]);
   } else {
-    subs.forEach((s) => rows.push([`<span class="wic ${s.status === "completed" ? "done" : s.status}">${lu(s.status === "completed" ? "check" : ["failed", "rejected", "timeout"].includes(s.status) ? "x" : "check")}</span>`, s.title || s.id, who(s.worker, s.model)]));
-    if (!rows.length) (m.steps || []).filter((s) => !TOOL_STEP.test(s)).slice(-4).forEach((s) => rows.push([`<span class="wic done">${lu("check")}</span>`, s, "Claude"]));
+    subs.forEach((s) => rows.push([`<span class="wic ${s.status === "completed" ? "done" : s.status}">${lu(s.status === "completed" ? "check" : ["failed", "rejected", "timeout"].includes(s.status) ? "x" : "check")}</span>`, subLine(s, who(s.worker, s.model), false), ""]));
+    if (!rows.length) (m.steps || []).filter((s) => !TOOL_STEP.test(s)).slice(-4).forEach((s) => rows.push([`<span class="wic done">${lu("check")}</span>`, pmName(T) + ": " + s, ""]));
   }
   const body = open ? `<div class="wrows">${rows.map(([ic, txt, ag]) => `<div class="wrow">${ic}<span class="wl" title="${esc(txt)}">${esc(txt)}</span><span class="wa">${esc(ag)}</span></div>`).join("")}
       <button class="wmore" data-openact="1">Xem toàn bộ ở Activity</button></div>` : "";
@@ -2164,13 +2167,13 @@ function workBlock(m, i) {
 }
 const fMore = new Set();
 function artifact(m, i) {      // thẻ kết quả: tên thư mục, số file theo loại, vài file đầu, mở thư mục (đúng dữ liệu đã ghi nhận)
-  const fs = m.files || [], n = fs.length, dir = m.dir || T.output || "";
+  const fs = m.files || [], n = fs.length, dir = m.odir || m.dir || T.output || "";   // odir: thư mục nhóm của lượt (vd ASO_2)
   const name = (dir.split(/[\/]/).filter(Boolean).pop() || "Kết quả");
   const by = {}; fs.forEach((f) => { const e = (f.split(".").pop() || "").toUpperCase(); if (e && e.length <= 5) by[e] = (by[e] || 0) + 1; });
   const meta = [`${n}${n >= 30 ? "+" : ""} file`, ...Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([e, c]) => `${c} ${e}`)].join(" · ");
   const all = fMore.has(T.id + ":" + i), show = all ? fs : fs.slice(0, 3);
   return `<div class="art"><div class="arth"><span class="artic">${lu("folder-open")}</span><span class="artt"><b title="${esc(dir)}">${esc(name)}</b><small>${esc(meta)}</small></span>
-    <button data-act="open" data-dir="${esc(m.dir || "")}" title="${esc(dir)}">Mở thư mục ${lu("external-link")}</button></div>
+    <button data-act="open" data-dir="${esc(m.odir || m.dir || "")}" title="${esc(dir)}">Mở thư mục ${lu("external-link")}</button></div>
     <div class="artl">${show.map((f) => `<button class="artf" data-ofo="${esc(f)}" data-oi="${i}" title="Mở ${esc(f)}">${ficon(f)}<span class="artn">${esc(f)}</span><span class="artx">${esc((f.split(".").pop() || "").toUpperCase())}</span></button>`).join("")}
     ${!all && n > 3 ? `<button class="artm" data-fmore="${T.id}:${i}">+ ${n - 3} file</button>` : ""}</div></div>`;
 }
@@ -2208,21 +2211,15 @@ function mActs(m, i, who) {
     ${who === "user" ? `<button data-medit="${i}" title="Sửa và gửi lại">${I.edit}</button>` : ""}
     <button data-mcopy="${i}" title="Copy"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>`;
 }
-function costTxt(c, label = "Cả task tốn") {          // mức dùng lượt này tốn (≈): phần % tăng của phiên 5 giờ / tuần
-  if (!c || !Object.keys(c).length) return "";
-  const n = { claude: "Claude", codex: "ChatGPT" };
-  return `<div class="acost" title="Ước tính: đo mức dùng trước và sau mỗi lượt; task khác chạy cùng lúc cũng được tính vào">${label} ≈ ${Object.entries(c).map(([k, v]) =>
-    `${n[k] || k} ${v.five_hour != null ? "+" + v.five_hour + "% phiên" : ""}${v.week != null ? " · +" + v.week + "% tuần" : ""}`).join(" · ")}</div>`;
-}
 function actHtml(t) {
   const ws = t.messages.map((m, i) => [m, i]).filter(([m]) => m.role === "work").reverse();
   const files = [...new Set(t.messages.filter((m) => m.role === "claude").flatMap((m) => m.files || []))];
   const live = ws[0] && ws[0][0].status === "running";
   return `<div class="ah"><b>Activity</b><button class="ghost icon" data-actx="1" aria-label="Đóng">×</button></div>
-    <div class="as"><div class="ak">Trạng thái</div>${costTxt(t.cost)}<div>${ST[t.status] || t.status}${live && ws[0][0].phase ? ` · ${esc(ws[0][0].phase)}` : ""}</div></div>
-    ${ws.map(([m], n) => `<div class="as"><div class="ak">${m.status === "running" ? "Đang làm" : "Lượt " + (ws.length - n)} · ${esc(m.started || "")}</div>${costTxt(m.cost, "Lượt này tốn")}
-      ${(m.subtasks || []).map((x) => `<div class="asub"><span>${esc(x.title || x.id)}</span><small>${esc((x.worker === "codex" ? "ChatGPT" : x.worker === "gemini" ? "Gemini" : x.worker) + (x.model ? " · " + x.model : ""))}${x.seconds ? " · " + dur(x.seconds) : ""}</small><span class="pill ${x.status}">${ST[x.status] || x.status}</span>${x.worker !== "judge" ? `<button class="lnk" data-subdir="${esc(x.id)}" title="Mở thư mục file của việc này (xem trước khi task xong)">Mở thư mục</button>` : ""}</div>`).join("")}
-      ${(m.steps || []).length ? `<ol class="asteps">${m.steps.map((x) => `<li title="${esc(x)}">${esc(x)}</li>`).join("")}</ol>` : m.status === "running" ? `<ol class="asteps"><li>Đang khởi động…</li></ol>` : ""}</div>`).join("")}
+    <div class="as"><div class="ak">Trạng thái</div><div>${ST[t.status] || t.status}${live && ws[0][0].phase ? ` · ${esc(ws[0][0].phase)}` : ""}</div></div>
+    ${ws.map(([m], n) => `<div class="as"><div class="ak">${m.status === "running" ? "Đang làm" : "Lượt " + (ws.length - n)} · ${esc(m.started || "")}</div>
+      ${(m.subtasks || []).map((x) => `<div class="asub"><span>${esc(subLine(x, String(x.model || "").startsWith("gpt:") ? "ChatGPT" : String(x.model || "").startsWith("gemini:") ? "Gemini" : WN[x.worker] || x.worker, x.status === "running"))}</span><small>${esc(x.model || "")}${x.seconds ? " · " + dur(x.seconds) : ""}</small><span class="pill ${x.status}">${ST[x.status] || x.status}</span>${x.worker !== "judge" ? `<button class="lnk" data-subdir="${esc(x.id)}" title="Mở thư mục file của việc này (xem trước khi task xong)">Mở thư mục</button>` : ""}</div>`).join("")}
+      ${(m.steps || []).length ? `<ol class="asteps">${m.steps.map((x) => `<li title="${esc(x)}">${esc(pmName(t) + ": " + x)}</li>`).join("")}</ol>` : m.status === "running" ? `<ol class="asteps"><li>Đang khởi động…</li></ol>` : ""}</div>`).join("")}
     ${files.length ? `<div class="as"><div class="ak">File kết quả · ${files.length}</div>${files.slice(0, 40).map((f) => `<div class="afile" title="${esc(f)}">${ficon(f)}<span>${esc(f)}</span></div>`).join("")}</div>` : ""}`;
 }
 function decHtml(t) {
