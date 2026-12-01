@@ -1897,7 +1897,7 @@ function lsGet(k) { try { return localStorage.getItem(k) || ""; } catch (e) { re
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 let picking = false;          // hộp chọn thư mục của máy: không mở 2 hộp cùng lúc
 function paintKind() {       // chế độ Code: Maestro tự tạo thư mục dự án mới (ghi đường dẫn nếu muốn sửa dự án có sẵn)
-  if ($("homeComp") && $("txt")) $("txt").placeholder = curMode === "code" ? "Mô tả việc cần làm với code — Maestro tự tạo thư mục dự án mới (sửa dự án có sẵn: ghi đường dẫn)" : PH_NEW;
+  if ($("homeComp") && $("txt")) $("txt").placeholder = curMode === "code" ? "Việc cần làm với code (dự án có sẵn: ghi đường dẫn)" : PH_NEW;
 }
 function paintMode() {
   if (!$("modeBtn")) return;
@@ -1918,7 +1918,7 @@ function sendIcon() {
   const b = $("bSend"); if (!b || b.disabled) return; const st = stopMode();
   const queue = !!(T && $("taskComp") && T.status === "running" && !st);     // đang chạy + có chữ: Claude nhận ngay, làm cùng
   b.innerHTML = st ? STOP : I.send; b.classList.add("sq");
-  b.title = st ? "Dừng và hủy task đang làm" : queue ? "Gửi thêm: Claude nhận ngay và làm cùng việc đang dở (worker vẫn chạy)" : "Gửi (Enter · Shift+Enter xuống dòng)";
+  b.title = st ? "Dừng và hủy task đang làm" : queue ? "Gửi thêm" : "Gửi (Enter · Shift+Enter xuống dòng)";
 }
 const DRAFT = {};          // bản nháp ô nhập riêng cho từng đoạn chat (chữ + file đính kèm); chữ giữ cả khi tải lại trang
 let dKey = "";
@@ -2108,7 +2108,7 @@ function freeBar() {        // gói miễn phí: ChatGPT làm quản lý
   const st = S.setup || {};
   if (!st.pm) return Object.values(S.ais).some((a) => a.pending) ? "" : `<div class="freebar"><span class="grow">Cần đăng nhập <b>ChatGPT</b> (gói nào cũng được) hoặc <b>Claude</b> (gói trả phí) để Maestro làm việc.</span><button class="pri" data-opset="1">Đăng nhập</button></div>`;
   if (!st.free) return "";
-  return `<div class="freebar"><span class="grow"><b>Chế độ Free</b> — ChatGPT làm quản lý, chạy tiết kiệm lượt dùng.</span></div>`;
+  return "";
 }
 function renderHome() {
   T = null; lastSnap = "";
@@ -2258,7 +2258,7 @@ function renderTask() {
     const ims = n && n < 5 ? (m.files || []).filter((f) => /\.(png|jpe?g|gif|webp)$/i.test(f)) : [];
     const pv = ims.length ? `<div class="opv">${ims.map((f) => { const q = `t=${T.id}&i=${i}&f=${encodeURIComponent(f)}`; return `<a href="/api/ofile?${q}&full=1" data-lb="1" data-of="${esc(f)}" data-oi="${i}" title="${esc(f)}"><img src="/api/ofile?${q}" alt="${esc(f)}" loading="lazy"><span>${esc(f.split("/").pop())}</span></a>`; }).join("")}</div>` : "";
     const inst = m.kind === "install" ? `<div class="inst">Cần cài: <ul>${(m.items || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>${i === lastC && t.status === "waiting"
-      ? (t.installing ? `<span class="spin"></span> Đang cài — xem cửa sổ cài đặt vừa mở` : `<button class="pri" data-act="install">Cài đặt</button> <small style="color:var(--mute)">Maestro tự chạy mọi thứ, xong tự làm tiếp</small>`) : ""}</div>` : "";
+      ? (t.installing ? `<span class="spin"></span> Đang cài — xem cửa sổ cài đặt vừa mở` : `<button class="pri" data-act="install">Cài đặt</button>`) : ""}</div>` : "";
     const qo = m.kind === "question" && i === lastC && t.status === "waiting" ? qOpts(m.q || m.text) : null;   // câu hỏi ngắt giữa chừng (question.md): lựa chọn A/B bấm được
     const qbox = qo && qo.opts.length ? `<div class="qopts">${qo.opts.map(([k, v, d]) => `<button class="qopt ${/\(đề xuất\)/i.test(v) ? "rec" : ""}" data-qopt="${esc(k + " - " + v.replace(/\s*\(đề xuất\)/i, ""))}"><b>${k}</b><span>${esc(v.replace(/\s*\(đề xuất\)/i, ""))}${/\(đề xuất\)/i.test(v) ? "<small>đề xuất</small>" : ""}${d && d.length ? `<em class="qdet">${esc(d.join(" · "))}</em>` : ""}</span></button>`).join("")}<div class="qother">Hoặc gõ câu trả lời khác ở ô bên dưới</div></div>` : "";
     return `<div class="mwrap c"><div class="claude ${m.kind === "install" ? "question" : m.kind || ""}"><div class="txt">${md(qbox ? (m.q && m.text.endsWith(m.q) ? (m.text.slice(0, -m.q.length).trim() + "\n\n" + qo.text).trim() : qo.text) : m.text)}</div>${qbox}${inst}${pv}${fl || sv ? `<div class="mfoot2">${fl}${sv}</div>` : ""}</div>${mActs(m, i, "claude")}</div>`;
@@ -2305,7 +2305,7 @@ function watchHint(t) {     // kết quả 2 lần vẫn chưa đúng yêu cầu
   if (firstAns < 0) return "";
   const fixes = ms.slice(firstAns + 1).filter((m) => m.role === "user" && FIX_RE.test(m.text || "")).length;
   if (fixes < 2) return "";
-  return `<div class="whint"><span class="grow">Kết quả đã 2 lần chưa đúng ý? Bật <b>Giám sát</b> để Maestro check lại và fix đến khi hoàn thiện (lâu hơn).</span>
+  return `<div class="whint"><span class="grow">Chưa đúng ý? Bật <b>Giám sát</b> để Maestro tự kiểm và sửa.</span>
     <button class="wbtn" data-watch="1">${WHISTLE}Giám sát</button><button class="ghost icon" data-whx="${t.id}" title="Ẩn gợi ý" aria-label="Ẩn gợi ý">${lu("x")}</button></div>`;
 }
 function moreMenu(b, t, live) {       // menu "⋯" ở đầu trang task
@@ -2492,7 +2492,7 @@ function accState(k, a) {
   if (a.code && k === "claude") return `<small>1. ${a.url ? `<a href="${esc(a.url)}" target="aio_login">Mở trang đăng nhập</a>` : "Trong cửa sổ đăng nhập"} → bấm <b>Authorize</b> → bấm copy mã. 2. Quay lại đây — Maestro tự dán mã (hoặc bấm Dán).</small>${codeBox}`;
   if (a.pending) return `<small>Đăng nhập trong cửa sổ vừa mở${a.url ? ` · <a href="${esc(a.url)}" target="aio_login">mở lại trang đăng nhập</a>` : "…"}</small>`;
   if (a.ok && k === "claude" && a.paid === false) return `<small class="bad">${a.email ? esc(a.email) + " · " : ""}gói miễn phí — Claude Code cần gói trả phí; ChatGPT sẽ làm quản lý thay</small>`;
-  if (a.blocked) return `<small class="bad">Đã tạm ngắt: hãng báo tài khoản bị hạn chế. Kiểm tra email / trang tài khoản, xử lý xong bấm <b>Bật lại</b>.</small>`;
+  if (a.blocked) return `<small class="bad">Đã ngắt: hãng báo tài khoản bị hạn chế.</small>`;
   if (a.ok) return `<small>${a.email ? esc(a.email) : "Đã đăng nhập"}${planTxt(a.plan)}</small>`;
   return `<small class="bad">${esc(a.msg || "Chưa đăng nhập")}</small>`;
 }
@@ -2527,10 +2527,7 @@ function renderSettings() {      // vẽ lại định kỳ: giữ nguyên vị 
   const acc = Object.entries(S.ais).map(([k, a]) => `<div class="accrow"><span class="dot ${aiDot(a)}"></span><span class="n">${AIN[k]}${accState(k, a)}</span>
       ${a.blocked ? `<button class="pri" data-unblock="${k}">Bật lại</button>` : a.pending ? `<button data-cancel="${k}">Hủy</button>` : `<button class="${a.ok ? "" : "pri"}" data-login="${k}" data-switch="${a.ok ? 1 : ""}" ${a.installed ? "" : "disabled"}>${a.ok ? "Đổi tài khoản" : "Đăng nhập"}</button>`}</div>`).join("");
   const st = S.setup || {};
-  const pol = S.policy || {};   // provider policy (v15): mỗi AI dùng đường nào, ai tính phí, tình trạng điều khoản
-  const gkBox = `<div class="f"><span class="k">Cách Maestro dùng AI</span>${Object.values(pol).filter((p) => p.enabled).map((p) => `<small style="display:block;margin-top:4px"><b>${esc(p.name)}</b>: ${esc(p.auth)} · tính vào ${esc(p.billing)} · ${esc(p.status)}</small>`).join("")}
-    <small style="display:block;color:var(--mute);font-size:12px;margin-top:6px">Maestro không đọc token đăng nhập, không dùng API key, không tự chuyển tài khoản. Nên tắt "Extra usage" / mua thêm credit trên trang tài khoản Claude và ChatGPT để không phát sinh phí.</small></div>`;
-  $("mbody").innerHTML = `<div class="f"><span class="k">Tài khoản AI${st.free ? ` <span class="plan">Chế độ Free</span>` : st.pm === "codex" ? ` <span class="plan">ChatGPT làm quản lý</span>` : ""}</span>${acc}</div>${gkBox}
+  $("mbody").innerHTML = `<div class="f"><span class="k">Tài khoản AI${st.free ? ` <span class="plan">Chế độ Free</span>` : st.pm === "codex" ? ` <span class="plan">ChatGPT làm quản lý</span>` : ""}</span>${acc}</div>
     <div class="f"><span class="k">Thư mục nhận kết quả</span><div class="row"><span class="path" title="${esc(form.output)}">${esc(form.output || "Chưa chọn")}</span><button id="oPick" class="${form.output ? "" : "pri"}">Chọn…</button></div></div>
     <div class="f"><span class="k">Memory</span>
       <textarea id="memTxt" rows="4" style="width:100%;box-sizing:border-box" placeholder="Ghi nhớ cho mọi task — vd: Xưng hô tôi – bạn. Trả lời ngắn, tiếng Việt.">${esc(S.instructions || "")}</textarea>

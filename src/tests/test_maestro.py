@@ -9,6 +9,7 @@ import ast
 import builtins
 import io
 import json
+import shutil
 import os
 import socket
 import subprocess
@@ -1384,6 +1385,45 @@ class V150(unittest.TestCase):
         finally:
             NS.update(old)
             f.unlink(missing_ok=True)
+
+
+class V151(unittest.TestCase):
+    """15.1: cập nhật khẩn (latest.json "urgent": true -> cài ngay cả khi đang có task); bỏ chữ thừa trong Cài đặt."""
+    def test_urgent_update(self):
+        import hashlib
+        body = b'RELEASE = "99.0"\nprint(1)\n'
+        meta = {"version": "29990101.0000-abc123", "sha256": hashlib.sha256(body).hexdigest(), "urgent": True}
+        keys = ("UPDATE_BASE", "VERSION", "_http", "_fetch_any", "busy_tasks")
+        old = {k: NS[k] for k in keys}
+        oldu = dict(NS["UPDATED"])
+        NS.update(UPDATE_BASE="https://raw.githubusercontent.com/x/y/main/", VERSION="20260101.0000-000000",
+                  _http=lambda *a, **k: b"0" * 40,
+                  _fetch_any=lambda urls, t: json.dumps(meta).encode() if "latest.json" in urls[0][0] else body,
+                  busy_tasks=lambda: True)
+        try:
+            NS["UPDATED"].clear(); NS["UPDATED"]["pending"] = None
+            self.assertEqual(NS["fetch_update"](), "99.0")
+            self.assertTrue(NS["UPDATED"]["urgent"])
+            self.assertTrue(NS["update_due"]())                   # đang có task vẫn cài ngay
+            NS["UPDATED"]["urgent"] = False
+            self.assertFalse(NS["update_due"]())                  # bản thường: chờ task xong
+            NS["busy_tasks"] = lambda: False
+            self.assertTrue(NS["update_due"]())
+        finally:
+            shutil.rmtree(Path(NS["VERS"]) / meta["version"], ignore_errors=True)
+            NS.update(old)
+            NS["UPDATED"].clear(); NS["UPDATED"].update(oldu)
+
+    def test_release_urgent_flag(self):
+        src = (Path(__file__).resolve().parent.parent / "release.py").read_text(encoding="utf-8")
+        self.assertIn('"--urgent" in sys.argv', src)
+        self.assertIn('meta["urgent"] = True', src)
+
+    def test_no_wordy_settings(self):
+        ui = (Path(__file__).resolve().parent.parent / "web" / "ui.html").read_text(encoding="utf-8")
+        for s in ("Cách Maestro dùng AI", "Maestro không đọc token", "Maestro tự chạy mọi thứ", "chạy tiết kiệm lượt dùng",
+                  "Claude nhận ngay và làm cùng việc đang dở (worker vẫn chạy)", "Kết quả đã 2 lần chưa đúng ý"):
+            self.assertNotIn(s, ui)
 
 
 if __name__ == "__main__":

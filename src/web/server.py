@@ -211,7 +211,7 @@ class H(BaseHTTPRequestHandler):
                                    "templates": [{"id": x["id"], "name": x["name"], "steps": len(x.get("steps", []))} for x in templates()], "instructions": CFG["instructions"], "mem_auto": mem_text(),
                                    "tasks": ts, "version": VERSION, "release": RELEASE, "autostart": autostart_on(), "os": "mac" if IS_MAC else "win" if IS_WIN else "other", "updated": upd, "update_fail": fail,
                                    "machine": {"cpu": CPU, "ram": RAM_GB, "max": MAX_RUNNING}, "setup": setup_state(),
-                                   "learn": learn_state(), "remote": remote_state(), "policy": policy_state()})
+                                   "learn": learn_state(), "remote": remote_state()})
         if u.path == "/api/registry":
             return self.send(200, registry(force=q.get("force", [""])[0] == "1"))
         if u.path == "/api/task":

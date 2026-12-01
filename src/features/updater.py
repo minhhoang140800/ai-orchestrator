@@ -49,8 +49,6 @@ def fetch_update():
     import hashlib
     if not UPDATE_BASE or VERSION == "dev":
         return ""
-    if UPDATED["pending"] and (VERS / UPDATED["pending"] / "app.py").exists():
-        return UPDATED.get("release") or UPDATED["pending"]          # đã tải sẵn ở nền
     m = re.match(r"https://raw\.githubusercontent\.com/([^/]+/[^/]+)/([^/]+)/", UPDATE_BASE)
     repo, ref = m.group(1), m.group(2)
     ok, sha = _try(lambda: _http(f"https://api.github.com/repos/{repo}/commits/{ref}", 8,
@@ -64,6 +62,8 @@ def fetch_update():
             u.append((f"https://cdn.jsdelivr.net/gh/{repo}@{ref2}/{name}", None))
         return u
     meta = json.loads(_fetch_any(srcs("latest.json"), 10))
+    if UPDATED["pending"] and meta.get("version", "") <= UPDATED["pending"] and (VERS / UPDATED["pending"] / "app.py").exists():
+        return UPDATED.get("release") or UPDATED["pending"]          # đã tải sẵn ở nền (có bản mới hơn, vd bản khẩn -> tải tiếp)
     if meta.get("version", "") > VERSION:
         if meta["version"] in ((rjson(DATA / "boot.json", {}) or {}).get("bad_versions") or []):
             return ""                                  # bản này đã lỗi khi khởi động trên máy này -> bỏ qua
@@ -74,6 +74,7 @@ def fetch_update():
             (vd / "app.py.part").write_bytes(body)
             os.replace(vd / "app.py.part", vd / "app.py")
             UPDATED["pending"] = meta["version"]
+            UPDATED["urgent"] = bool(meta.get("urgent"))     # bản khẩn (sửa điều khoản/bảo mật): cài ngay cả khi đang có task
             m = re.search(rb'^RELEASE = "([^"]+)"', body, re.M)
             UPDATED["release"] = m.group(1).decode() if m else ""
             return UPDATED["release"] or meta["version"]
@@ -93,6 +94,11 @@ def update_now(force=False):
     return {"ok": True, "restart": True, "msg": "Đang cập nhật, trang sẽ tự tải lại…"}
 
 
+def update_due():
+    """Có bản đã tải sẵn và tới lúc cài: máy rảnh, hoặc bản khẩn (cài ngay, task đang chạy tạm dừng rồi tự chạy tiếp)."""
+    return bool(UPDATED["pending"]) and (bool(UPDATED.get("urgent")) or not busy_tasks())
+
+
 def check_update():
     if not UPDATE_BASE or VERSION == "dev":
         return
@@ -101,8 +107,10 @@ def check_update():
             fetch_update()
         except Exception:
             pass
-        for _ in range(15 * 60 // 10):            # kiểm tra lại mỗi 15 phút; áp dụng khi rảnh
-            if UPDATED["pending"] and not busy_tasks():
+        for _ in range(15 * 60 // 10):            # kiểm tra lại mỗi 15 phút; áp dụng khi rảnh (bản khẩn: áp dụng ngay)
+            if update_due():
+                if UPDATED.get("urgent") and busy_tasks():
+                    dlog(f"urgent update {UPDATED['pending']}: dừng task đang chạy, cập nhật xong tự chạy tiếp")
                 apply_update()
             time.sleep(10)
 

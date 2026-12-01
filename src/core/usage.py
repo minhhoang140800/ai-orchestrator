@@ -244,7 +244,7 @@ def usage_counts():
 def usage_state(force=False):
     d = usage_refresh(force=force)
     lm = limits()
-    return {"claude": {"known": False, "note": "Claude không cho app đọc mức dùng — chỉ biết khi hết lượt",
+    return {"claude": {"known": False, "note": "Chỉ biết khi hết lượt",
                        **({"limit_until": lm["claude"]["until"]} if "claude" in lm else {})},
             "codex": d.get("codex") or {},
             "plans": {k: CFG["ais"].get(k, {}).get("plan", "") for k in ("claude", "codex")}, "counts": usage_counts()}
