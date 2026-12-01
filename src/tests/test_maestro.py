@@ -7,6 +7,7 @@ mọi chế độ (kể cả đường dẫn Windows có dấu \\), bộ nhớ n
 """
 import ast
 import builtins
+import io
 import json
 import os
 import socket
@@ -417,7 +418,7 @@ class Folders(unittest.TestCase):
 
 
 class Accounts(unittest.TestCase):
-    """Gói Claude khi CLI không báo subscriptionType; email Gemini đọc từ log Antigravity."""
+    """Gói Claude khi CLI không báo subscriptionType."""
     def setUp(self):
         self.home = Path(tempfile.mkdtemp(prefix="home-"))
         self.old = {k: os.environ.get(k) for k in ("USERPROFILE", "HOME")}
@@ -443,85 +444,17 @@ class Accounts(unittest.TestCase):
         self.assertEqual(cp(base), ("free", False))
         self.assertEqual(cp({"loggedIn": False}), ("", None))
 
-    def test_gemini_email_from_log(self):
-        d = self.home / ".gemini" / "antigravity-cli" / "log"
-        d.mkdir(parents=True)
-        (d / "cli-20261126_100000.log").write_text("x\nINFO authenticated successfully as cu@gmail.com\n", encoding="utf-8")
-        time.sleep(0.05)
-        (d / "cli-20261126_110000.log").write_text("INFO authenticated successfully as moi@gmail.com\nok\n", encoding="utf-8")
-        self.assertEqual(NS["agy_log_email"](), "moi@gmail.com")
-        self.assertEqual(NS["ai_email"]("gemini"), "moi@gmail.com")
-
-
-class ImageQuota(unittest.TestCase):
-    """Gemini CLI hết lượt vẽ: nhớ đúng giờ mở lại (hiện ở Cài đặt / mục hạn mức)."""
-    MSG = ("Encountered error in tool execution: image generation quota exceeded, try again later: transport error "
-           "(ResourceExhausted, HTTP 429): You have exhausted your capacity on this model. Your quota will reset after 3h20m14s.")
-
-    def setUp(self):
-        (Path(NS["DATA"]) / NS["IMG_FAIL_F"]).unlink(missing_ok=True)
-
-    def test_parse_reset(self):
-        u = NS["img_quota_until"](self.MSG)
-        self.assertAlmostEqual(u - time.time(), 3 * 3600 + 20 * 60 + 14, delta=5)
-        self.assertEqual(NS["img_quota_until"]("Done, 4 images saved."), 0)
-
-    def test_block_until_reset(self):
-        until = int(time.time() + 3 * 3600)
-        NS["mark_img_quota"]("gemini", until)
-        self.assertEqual(NS["img_block_until"]("gemini"), until)
-        NS["mark_img_quota"]("gemini", int(time.time() - 5))          # đã qua giờ mở lại -> vẽ lại được
-        self.assertEqual(NS["img_block_until"]("gemini"), 0)
-        self.assertEqual(NS["img_block_until"]("codex"), 0)
-
-
-class CodeDrawn(unittest.TestCase):
-    """Gemini CLI hết lượt vẽ rồi tự vẽ bằng code (vẫn báo xong): đọc log CLI -> chuyển ảnh đó sang _ve_bang_code."""
-    def test_log_and_set_aside(self):
-        home = Path(tempfile.mkdtemp(prefix="home-"))
-        old = {k: os.environ.get(k) for k in ("USERPROFILE", "HOME")}
-        os.environ["USERPROFILE"] = os.environ["HOME"] = str(home)
-        try:
-            t0 = time.time() - 60
-            err_at = datetime_now = time.localtime(t0 + 20)
-            line = time.strftime("E%m%d %H:%M:%S", err_at) + (".007222    1859 generate_image.go:171] error generating image: "
-                                                              "transport error (ResourceExhausted, HTTP 429): You have exhausted "
-                                                              "your capacity on this model. Your quota will reset after 2h5m0s.")
-            d = home / ".gemini" / "antigravity-cli" / "log"
-            d.mkdir(parents=True)
-            (d / "cli-x.log").write_text("I1126 info\n" + line + "\n", encoding="utf-8")
-            at, until = NS["agy_img_error"](t0)
-            self.assertAlmostEqual(at, time.mktime(err_at), delta=1)
-            self.assertAlmostEqual(until - time.time(), 2 * 3600 + 5 * 60, delta=5)
-            v = Path(tempfile.mkdtemp()) / "v1"
-            v.mkdir()
-            ok_img, code_img = v / "ai.png", v / "code.png"
-            ok_img.write_bytes(b"x")
-            os.utime(ok_img, (at - 10, at - 10))                   # vẽ trước lúc hết lượt -> ảnh AI thật
-            code_img.write_bytes(b"x")                              # tạo sau -> vẽ bằng code
-            self.assertEqual(NS["set_aside_code_drawn"](v, at), ["code.png"])
-            self.assertEqual([f.name for f in NS["_imgs"](v)], ["ai.png"])
-            self.assertTrue((v / NS["CODE_DRAWN"] / "code.png").exists())
-        finally:
-            for k, val in old.items():
-                if val is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = val
-
-
 class Export(unittest.TestCase):
     """File worker làm ra chuyển thẳng vào <OUTPUT>/<nhóm> (lượt sau <nhóm>_2); sổ sách ở lại nháp .work."""
     def test_move_products(self):
         out_root = Path(tempfile.mkdtemp()) / "01 - Thử"
         proj = out_root / ".work"
         v = proj / "work" / "icon_final" / "v1"
-        (v / "_ve_bang_code").mkdir(parents=True)
+        v.mkdir(parents=True)
         for n in ("TASK.md", "worker.log", "result.md", "status.json"):
             (v / n).write_text("x", encoding="utf-8")
         (v / "icon_1.png").write_bytes(b"x")
         (v / "icon_2.png").write_bytes(b"x")
-        (v / "_ve_bang_code" / "bad.png").write_bytes(b"x")
         st = {"status": "completed"}
         (proj / ".turn").write_text("T1", encoding="utf-8")
         NS["export_products"](st, v, v.parent, proj)
@@ -530,7 +463,6 @@ class Export(unittest.TestCase):
         self.assertEqual(st["files"], ["icon_1.png", "icon_2.png"])
         self.assertTrue((dst / "icon_2.png").exists() and not (v / "icon_1.png").exists())
         self.assertTrue((v / "result.md").exists() and not (dst / "result.md").exists())   # sổ sách ở lại nháp
-        self.assertFalse((dst / "bad.png").exists())                         # ảnh vẽ bằng code không ra thư mục kết quả
         NS["wjson"](v / "status.json", st)
         v2 = v.parent / "v2"
         v2.mkdir()
@@ -817,13 +749,6 @@ class V129(unittest.TestCase):
         self.assertNotIn("ASK_FMT_RE", NS)
 
 
-class NoConsole(unittest.TestCase):
-    """Gemini CLI tự cập nhật nền bằng tiến trình mở console riêng (Windows Terminal hiện cửa sổ đen) -> app tắt cơ chế đó."""
-    def test_agy_autoupdate_off(self):
-        self.assertEqual(os.environ.get("AGY_CLI_DISABLE_AUTO_UPDATE"), "true")
-        self.assertTrue(callable(NS["agy_update_loop"]))
-
-
 class ResumeTimer(unittest.TestCase):
     """Worker hết lượt: Claude tự quyết chuyển hay chờ; chờ thì hẹn giờ qua tasks/resume_at.txt (app giữ hẹn, không treo)."""
     def test_resume_at_file(self):
@@ -955,7 +880,7 @@ class AskUser(unittest.TestCase):
     def test_prompt_rule(self):
         t = {"id": "Q1", "text": "x", "mode": "balanced", "folder": "01 - Hỏi", "watch": False}
         old_on, old_low, old_free = NS["workers_on"], NS["LOW_SPEC"], NS["free_setup"]
-        NS["workers_on"] = lambda t: ["codex", "gemini"]          # như máy có đủ GPT + Gemini, cấu hình không thấp, có gói trả phí
+        NS["workers_on"] = lambda t: ["codex"]          # như máy có đủ GPT + Gemini, cấu hình không thấp, có gói trả phí
         NS["LOW_SPEC"] = False
         NS["free_setup"] = lambda: False
         try:
@@ -970,7 +895,7 @@ class AskUser(unittest.TestCase):
         self.assertIn("Số worker song song: bạn tự quyết", md)    # Claude tự chọn số worker theo hạn mức/giờ reset
         self.assertIn("app gửi kèm tin nhắn mỗi lượt", md)
         old = NS["workers_on"]
-        NS["workers_on"] = lambda t: ["codex", "gemini"]
+        NS["workers_on"] = lambda t: ["codex"]
         try:
             p = NS["build_prompt"](t, {"kind": "start"})
             self.assertIn("## Hạn mức lúc bắt đầu lượt", p)       # hạn mức đi kèm tin nhắn mỗi lượt
@@ -997,7 +922,7 @@ class V140(unittest.TestCase):
 
     def test_core_short_rules_split(self):
         old_on, old_free = NS["workers_on"], NS["free_setup"]
-        NS["workers_on"], NS["free_setup"] = (lambda t: ["codex", "gemini"]), (lambda: False)
+        NS["workers_on"], NS["free_setup"] = (lambda t: ["codex"]), (lambda: False)
         try:
             for mode in ("pro", "balanced", "turbo", "eco"):
                 t, md = self._md("CS" + mode, text="Viết 3 tiêu đề", mode=mode)
@@ -1342,6 +1267,123 @@ class App(unittest.TestCase):
             p.kill()
             p.wait()
             p.stderr.close()
+
+
+class V150(unittest.TestCase):
+    """15.0: bỏ hẳn Gemini; không đọc token đăng nhập Claude/Codex; provider policy + cầu dao khi hãng báo khoá."""
+    SRC_DIR = Path(__file__).resolve().parent.parent
+
+    def _src(self):
+        return {p: p.read_text(encoding="utf-8", errors="replace") for p in self.SRC_DIR.rglob("*")
+                if p.suffix in (".py", ".html", ".ps1", ".sh") and "tests" not in p.parts and "dist" not in p.parts
+                and "__pycache__" not in p.parts}
+
+    def test_no_gemini(self):
+        for k in ("agy_update_loop", "api_worker", "gemini_forget", "set_gemini_key", "gemini_ping", "agy_log_email", "agy_img_error"):
+            self.assertNotIn(k, NS)
+        self.assertNotIn("gemini", NS["AIS"])
+        self.assertNotIn("gemini", NS["PROVIDERS"])
+        for p, txt in self._src().items():
+            self.assertNotIn("antigravity.google/cli", txt, p)          # bộ cài không cài Antigravity nữa
+            self.assertNotIn('find_bin("agy")', txt, p)
+        t = {"id": "G15", "text": "x", "mode": "balanced", "folder": "15 - G", "watch": True}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertNotIn("gemini", md.lower())
+        self.assertNotIn("worker gemini", md)
+        with self.assertRaises(SystemExit):                              # lệnh worker gemini bị từ chối
+            NS["cmd_worker"](["gemini", "--task", "x.md", "--out", "work/x"])
+
+    def test_old_gemini_config_removed(self):
+        old = NS["CFG_FILE"]
+        f = Path(tempfile.mkdtemp()) / "config.json"
+        f.write_text(json.dumps({"gemini_key": "AIzaFAKE", "gemini_api_models": ["a"], "gemini_list": ["b"],
+                                 "ais": {"gemini": {"ok": True}, "codex": {"ok": True}}}), encoding="utf-8")
+        NS["CFG_FILE"] = f
+        try:
+            c = NS["load_cfg"]()
+        finally:
+            NS["CFG_FILE"] = old
+        self.assertFalse({"gemini_key", "gemini_api_models", "gemini_list"} & set(c))
+        self.assertNotIn("gemini", c["ais"])
+        self.assertIn("codex", c["ais"])
+
+    def test_no_token_reading(self):
+        for k in ("claude_token", "claude_usage", "_jwt", "_jwt_email"):
+            self.assertNotIn(k, NS)
+        for p, txt in self._src().items():
+            for bad in ("api/oauth/usage", ".credentials.json", "find-generic-password", "accessToken", "id_token"):
+                self.assertNotIn(bad, txt, f"{p}: {bad}")
+            self.assertNotRegex(txt, r"(?:rjson|read_text|open)\([^)]*auth\.json", p)     # chỉ được xem file có tồn tại
+        u = NS["usage_state"]()
+        self.assertFalse(u["claude"]["known"])                           # hạn mức Claude: không đọc, chỉ biết khi CLI báo hết lượt
+
+    def test_policy_block_and_clear(self):
+        f = Path(NS["DATA"]) / NS["POLICY_F"]
+        f.unlink(missing_ok=True)
+        try:
+            self.assertEqual(NS["policy_check"]("codex"), "")
+            self.assertIn("không dùng", NS["policy_check"]("gemini"))
+            self.assertEqual(NS["policy_hit"]("codex", "Error: usage limit reached, try again in 2h"), "")   # hết lượt != bị khoá
+            self.assertEqual(NS["policy_hit"]("codex", "Bài viết: rủi ro bị suspended khi dùng nhiều tài khoản"), "")
+            msg = NS["policy_hit"]("codex", "ERROR: Your account has been suspended for violating our usage policies.")
+            self.assertIn("ChatGPT", msg)
+            self.assertTrue(NS["policy_blocked"]("codex"))
+            self.assertTrue(NS["policy_check"]("codex"))
+            self.assertEqual(NS["workers_on"]({"pm": "claude"}), [])     # bị ngắt -> không giao ChatGPT
+            NS["policy_clear"]("codex")
+            self.assertEqual(NS["policy_check"]("codex"), "")
+        finally:
+            f.unlink(missing_ok=True)
+
+    def test_worker_blocked_no_retry(self):
+        """Hãng báo khoá giữa chừng: ngắt ChatGPT, không thử model khác; lần giao sau không gọi CLI nữa."""
+        f = Path(NS["DATA"]) / NS["POLICY_F"]
+        f.unlink(missing_ok=True)
+        proj = Path(tempfile.mkdtemp()) / "01 - P" / ".work"
+        (proj / "tasks").mkdir(parents=True)
+        (proj / "tasks" / "S1.md").write_text("Viết\nViết 1 đoạn", encoding="utf-8")
+        seen = []
+
+        def fake_run(cmd, cwd, timeout, env=None):
+            seen.append(cmd)
+            return 1, "", "ERROR: unexpected status 403 Forbidden: Your account has been deactivated.", False
+        keys = ("run_limited", "find_bin", "usage_block", "worker_slot")
+        old = {k: NS[k] for k in keys}
+        NS.update(run_limited=fake_run, find_bin=lambda *a: "codex", usage_block=lambda *a, **k: 0, worker_slot=lambda: None)
+        env_old = {k: os.environ.get(k) for k in ("AIO_WCHILD", "AIO_WATCH")}
+        os.environ.update(AIO_WCHILD="1", AIO_WATCH="0")
+        cwd = os.getcwd()
+        os.chdir(proj)
+        try:
+            import contextlib
+            for out in ("work/S1", "work/S2"):
+                with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                    NS["cmd_worker"](["codex", "--task", "tasks/S1.md", "--out", out])
+        finally:
+            os.chdir(cwd)
+            NS.update(old)
+            for k, x in env_old.items():
+                os.environ.pop(k, None) if x is None else os.environ.__setitem__(k, x)
+            blocked = NS["policy_blocked"]("codex")
+            f.unlink(missing_ok=True)
+        self.assertEqual(len(seen), 1)                                   # không thử model khác, lần sau không gọi
+        st1 = json.loads((proj / "work" / "S1" / "v1" / "status.json").read_text(encoding="utf-8"))
+        st2 = json.loads((proj / "work" / "S2" / "v1" / "status.json").read_text(encoding="utf-8"))
+        self.assertEqual((st1["status"], st2["status"]), ("blocked", "blocked"))
+        self.assertTrue(blocked)
+
+    def test_pm_skips_blocked(self):
+        f = Path(NS["DATA"]) / NS["POLICY_F"]
+        old = {k: NS[k] for k in ("claude_usable", "codex_usable")}
+        NS.update(claude_usable=lambda: True, codex_usable=lambda: True)
+        try:
+            self.assertEqual(NS["pick_pm"](), "claude")
+            NS["policy_hit"]("claude", "API Error: 403 permission_error: This organization has been disabled.")
+            self.assertEqual(NS["pick_pm"](), "codex")                   # Claude bị ngắt -> ChatGPT làm quản lý (cùng người dùng, tài khoản khác hãng)
+        finally:
+            NS.update(old)
+            f.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":

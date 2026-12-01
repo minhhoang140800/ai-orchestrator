@@ -219,10 +219,11 @@ def start_run(t):
     exe = find_bin(pm)
     nxt = t.pop("next", None) or {"kind": "start"}
     d = tdir(t)
-    if not exe or not CFG.get("output"):
+    pol = policy_check(pm)                   # provider policy: AI bị tắt / hãng đã báo khoá -> không gọi
+    if not exe or not CFG.get("output") or pol:
         t["status"] = "failed"
-        tmsg(t, "claude", ("Chưa cài Claude Code" if pm == "claude" else "Chưa cài ChatGPT (Codex)") if not exe
-             else "Chưa chọn thư mục kết quả (Cài đặt → Set up)", kind="error")
+        tmsg(t, "claude", pol or (("Chưa cài Claude Code" if pm == "claude" else "Chưa cài ChatGPT (Codex)") if not exe
+             else "Chưa chọn thư mục kết quả (Cài đặt → Set up)"), kind="error")
         return tsave(t)
     if not t.get("folder"):                   # [<dự án>/]<số thứ tự> - <tên đoạn chat>; mỗi lần xuất: thư mục con <nhóm>, <nhóm>_2...
         pj = project_of(t)
@@ -307,11 +308,11 @@ def summarize_tool(b):
     s = str(inp.get("description") or inp.get("command") or inp.get("file_path") or inp.get("pattern")
             or inp.get("url") or inp.get("query") or inp.get("prompt") or "").replace("\n", " ")
     cmd_ = str(inp.get("command") or "").replace("\n", " ")
-    m = re.search(r" worker (codex|gemini) .*?--out\s+\"?([^\s\"]+)", cmd_)
+    m = re.search(r" worker (codex) .*?--out\s+\"?([^\s\"]+)", cmd_)
     if m:
         sid = re.split(r"[\\/]", m.group(2).rstrip("/\\"))[-1]
         sid = "nhiều việc" if "$" in sid or "%" in sid else sid
-        return f"Giao {sid} cho {'ChatGPT' if m.group(1) == 'codex' else 'Gemini'}" + (" (sửa file trực tiếp)" if " --edit" in cmd_ else "") + (" (sửa file Google)" if " --drive" in cmd_ else "")
+        return f"Giao {sid} cho ChatGPT" + (" (sửa file trực tiếp)" if " --edit" in cmd_ else "") + (" (sửa file Google)" if " --drive" in cmd_ else "")
     if " check " in cmd_:
         return "Kiểm tra kết quả"
     label = {"Read": "Đọc", "Write": "Ghi", "Edit": "Sửa", "MultiEdit": "Sửa", "Glob": "Tìm file", "Grep": "Tìm",
@@ -592,7 +593,12 @@ def watch(t, p, nxt):
                 threading.Thread(target=after_turn, args=(t, t.get("wi")), daemon=True).start()   # dọn nháp + cập nhật bộ nhớ (nền)
         else:
             msg = (result or {}).get("result") or err.strip()[-400:] or f"exit {rc0}"
-            if is_limit(msg[-1500:]) or is_limit(err):          # AI quản lý hết hạn mức: chờ tới giờ reset rồi tự chạy tiếp
+            pb = policy_hit(pm, msg[-1500:] + chr(10) + err[-2500:])
+            if pb:                                      # hãng báo khoá / vi phạm: ngắt AI này, không thử lại, không tự chuyển AI khác
+                end_work(t, "failed")
+                t["status"] = "failed"
+                tmsg(t, "claude", pb, kind="error")
+            elif is_limit(msg[-1500:]) or is_limit(err):          # AI quản lý hết hạn mức: chờ tới giờ reset rồi tự chạy tiếp
                 lm = note_limit(pm, msg + "\n" + err[-2000:])
                 end_work(t, "limit")
                 t["status"] = "queued"

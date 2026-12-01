@@ -55,10 +55,10 @@ def load(src, home, inst=""):
     ns["CFG"]["output"] = str(out)
     ns["CFG"]["instructions"] = inst
     ns["set_store"]()
-    ns["workers_on"] = lambda t: ["codex", "gemini"]       # như máy có đủ GPT + Gemini, có gói trả phí
+    ns["workers_on"] = lambda t: ["codex"]                 # như máy có GPT, có gói trả phí
     ns["free_setup"] = lambda: False
     ns["LOW_SPEC"] = False
-    ns["quota_md"] = lambda *a, **k: "ChatGPT: 5 giờ còn 60% · Gemini: không đọc được mức dùng"
+    ns["quota_md"] = lambda *a, **k: "ChatGPT: 5 giờ còn 60% · Claude: không đọc mức dùng (chỉ biết khi hết lượt)"
     return ns
 
 

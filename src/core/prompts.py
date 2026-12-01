@@ -48,7 +48,7 @@ def md_image(pm):
   dùng yêu cầu rõ (keyframe/vẽ/render storyboard).
 - Số ảnh theo đúng yêu cầu: yêu cầu 1 board/bảng/lưới (concept board, moodboard...) -> vẽ CẢ BOARD TRONG 1 ẢNH (các phương án
   nằm sẵn trong ảnh, có nhãn); yêu cầu từng ảnh/file riêng -> vẽ riêng. Không tự tách ra rồi ghép, không tự gộp.
-- Tạo ảnh: {"gemini (--write) hoặc codex ($imagegen); bên nào lỗi/hết lượt vẽ thì bạn quyết chuyển bên kia" if pm != "codex" else "gemini (--write), lỗi thì tự tạo ($imagegen)"}.
+- Tạo ảnh: {"giao codex ($imagegen); codex lỗi/hết lượt vẽ thì làm theo dòng dưới" if pm != "codex" else "tự tạo ($imagegen)"}.
   Không bên nào vẽ được: viết prompt vào OUTPUT/prompts/, hỏi người dùng (question.md) dán vào ChatGPT, lưu ảnh vào
   OUTPUT/images/ rồi trả lời "xong"; sau đó kiểm tra như thường.
 - Đề bài vẽ: ghi rõ kích thước, nền (trong suốt hay không), phong cách, ảnh mẫu (đường dẫn), chữ trên ảnh (nguyên văn).
@@ -146,13 +146,8 @@ def write_claude_md(t):
     py, app = py_console(), str(APP)
     mode = norm_mode(t.get("mode"))
     pm = t.get("pm") or "claude"
-    agy_ok = bool(find_bin("agy")) and CFG["ais"].get("gemini", {}).get("ok") is not False
     on = workers_on(t)
-    desc = {"codex": "codex — ChatGPT/Codex: code, CSV/Excel/Word/PowerPoint, script, sửa file, tạo ảnh ($imagegen)",
-            "gemini": "gemini — Gemini/Antigravity: research web, tổng hợp, ý tưởng; tạo/sửa ảnh, tạo/sửa file (--write / --edit)"
-            + (" (hết lượt/lỗi thì app tự chuyển sang Gemini API key: chỉ trả lời chữ)" if CFG.get("gemini_key") else "")
-            if agy_ok else "gemini — Gemini qua API key: CHỈ trả lời bằng chữ (research web, tổng hợp, ý tưởng, viết, đọc ảnh/PDF "
-            "gửi kèm: ghi đúng tên file đính kèm trong tasks/<ID>.md); KHÔNG tạo/sửa file -> không dùng --write/--edit"}
+    desc = {"codex": "codex — ChatGPT/Codex: code, CSV/Excel/Word/PowerPoint, script, sửa file, tạo ảnh ($imagegen), research web"}
     pj = project_of(t)
     brain = (pj or {}).get("brain", "").strip()
     if len(brain) > BRAIN_INLINE:                # dài -> nhúng phần đầu, bản đầy đủ để sẵn file, Claude đọc khi task cần
@@ -193,7 +188,7 @@ Tiêu chí đã dùng:
     else:
         nghiem_thu = f"""## Nghiệm thu (Giám sát BẬT — không có giám khảo Claude)
 - Worker báo "completed" chưa phải là xong: kiểm tra file thật ({check}).
-- Viết tasks/criteria.md (đánh dấu BẮT BUỘC); giao gemini soát theo đó, sửa và soát lại tới khi đạt (tối đa 4 vòng)."""
+- Viết tasks/criteria.md (đánh dấu BẮT BUỘC); tự soát theo đó, sửa và soát lại tới khi đạt (tối đa 4 vòng)."""
     need = md_needs(t)
     rules_md = "\n".join(f"- rules/{k}.md — {MD_TITLES[k]}" + ("  <- task này có vẻ cần: đọc trước khi làm phần đó" if k in need else "")
                          for k in MD_MODULES)
@@ -208,7 +203,7 @@ tin nhắn) > phần còn lại của file này (cách dùng Maestro).
 
 ## Vai trò
 Bạn là PM của Maestro: tự lo phần cần tư duy (phân tích, quyết hướng làm, chốt nội dung, đánh giá chất lượng); việc thao tác,
-khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) ưu tiên giao GPT/Gemini. Task là cuộc trò chuyện nhiều lượt.
+khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) ưu tiên giao GPT. Task là cuộc trò chuyện nhiều lượt.
 
 ## Thư mục
 - Nháp: thư mục hiện tại (bị xoá khi task xong). File người dùng gửi: {tdir(t) / "input"}
@@ -223,8 +218,7 @@ khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) 
 Đề bài: tasks/<ID>.md (worker KHÔNG thấy cuộc trò chuyện). Dòng đầu = việc cần làm, ngắn (vd: Tạo ảnh screenshot1_fix.png; app hiện "ChatGPT: Đang tạo ảnh..."), rồi 4 phần: Mục tiêu / Bối cảnh (thông tin,
 file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điều không được làm) / Xong khi (điều kiện kiểm được). Rồi chạy:
   "{py}" "{app}" worker codex  --task tasks/S1.md --out work/S1 [--group <nhóm>] [--edit <thư mục>] [--drive] [--bg]
-  "{py}" "{app}" worker gemini --task tasks/S2.md --out work/S2 [--group <nhóm>] [--write] [--edit <thư mục>] [--hard] [--bg]
-  --write: Gemini tạo file/ảnh; --hard: việc khó; --edit: sửa thẳng file trong thư mục đó (app tự sao lưu); --drive: GPT sửa
+  --hard: việc khó; --edit: sửa thẳng file trong thư mục đó (app tự sao lưu); --drive: GPT sửa
   file Google qua kết nối Drive; --bg: giao cả lô rồi chờ MỘT lần: "{py}" "{app}" wait work/S1 work/S2
 - Kết quả: work/<ID>/vN/status.json (export_dir, files). Sửa: giao lại cùng --out. Model và thời gian chờ: app tự lo.
 - Worker lỗi: app không tự chuyển worker; bạn quyết giao bên kia hay tự làm. Hết lượt: chuyển bên kia, hoặc ghi
@@ -275,7 +269,7 @@ Cần người dùng chọn/duyệt mới làm tiếp được: ghi ./question.m
 
 
 FREE_RULES = """## Chế độ Free (người dùng không có tài khoản AI trả phí)
-- Hạn mức rất ít: ưu tiên Gemini (Antigravity hoặc API key) cho research, ý tưởng, viết; tự làm phần code/file bằng lệnh/script.
+- Hạn mức rất ít: làm gọn, gộp việc; tự làm phần code/file bằng lệnh/script.
 - Worker báo hết lượt: chuyển ngay cách khác còn dùng được; hết cả thì trả phần đã xong và nói rõ phần còn thiếu.
 
 """
@@ -337,11 +331,10 @@ def small_imgs(t, files):
 
 
 def workers_on(t):
+    """Worker Claude được giao: v15 chỉ còn ChatGPT (Codex), và chỉ khi provider policy cho phép."""
     pm = t.get("pm") or "claude"
-    agy_ok = bool(find_bin("agy")) and CFG["ais"].get("gemini", {}).get("ok") is not False
-    can = {"codex": bool(find_bin("codex")) and CFG["ais"].get("codex", {}).get("ok") is not False,
-           "gemini": agy_ok or bool(CFG.get("gemini_key"))}
-    return [w for w in ("codex", "gemini") if w != pm and can[w]]
+    ok = bool(find_bin("codex")) and CFG["ais"].get("codex", {}).get("ok") is not False and not policy_check("codex")
+    return ["codex"] if pm != "codex" and ok else []
 
 
 def live_ctx(t, nxt):
@@ -459,11 +452,9 @@ Task này là một cuộc trò chuyện nhiều lượt.
 - App tự lưu điểm khôi phục thư mục dự án trước mỗi lượt (nút Khôi phục). Không xoá file/thư mục của dự án ngoài yêu cầu.
 - Lệnh chạy lâu (server): chạy nền, nhớ tắt khi xong.
 
-## GPT/Gemini hỗ trợ (chỉ khi có lợi rõ; việc chính bạn tự làm)
+## GPT hỗ trợ (chỉ khi có lợi rõ; việc chính bạn tự làm)
 - codex: ý kiến thứ hai — soát lỗi/thiết kế (giao danh sách file + điều cần soát, dặn không sửa), hoặc viết 1 phần độc lập
-  với --edit <thư mục con của dự án>.
-- gemini: tra tài liệu, thư viện, thông báo lỗi lạ trên web. Câu hỏi cần tìm nhiều nguồn trên web (so sánh công cụ,
-  thư viện, tài liệu mới) -> giao gemini research rồi tổng hợp, thay vì tự WebSearch nhiều lần; câu hỏi đơn giản -> trả lời luôn.
+  với --edit <thư mục con của dự án>. Tra tài liệu/lỗi lạ trên web: tự WebSearch; cần nhiều nguồn thì giao codex research.
 
 ## Thiếu phần mềm
 Cần cài thêm (Node.js, Git, thư viện Python/npm...) mà máy chưa có: KHÔNG tự cài. Ghi ./install_request.json rồi DỪNG lượt:

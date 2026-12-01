@@ -3,10 +3,12 @@
 # nên KHÔNG import chéo giữa các module. Thứ tự nạp: PARTS trong assemble.py.
 
 def codex_plan():
-    """Gói ChatGPT ghi trong file đăng nhập Codex (free, plus, pro, team...). '' = không rõ."""
-    f = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex") / "auth.json"
-    toks = (rjson(f) or {}).get("tokens") or {}
-    return str((_jwt(toks.get("id_token", "")).get("https://api.openai.com/auth") or {}).get("chatgpt_plan_type") or "").lower()
+    """Gói ChatGPT (free, plus, pro, team...) do Codex tự ghi trong file phiên trên máy (rate_limits.plan_type). '' = không rõ.
+    v15: không đọc file đăng nhập/token của Codex (auth.json) nữa."""
+    try:
+        return str(codex_usage().get("plan") or "").lower()
+    except Exception:
+        return ""
 
 
 def codex_usable():

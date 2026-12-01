@@ -1,6 +1,6 @@
 # Maestro
 
-Claude điều phối, giao việc cho ChatGPT (Codex CLI) và Gemini (Antigravity CLI) ngay trên máy (Windows, Mac).
+Claude điều phối, giao việc cho ChatGPT (Codex CLI) ngay trên máy (Windows, Mac).
 
 - **Cài Windows:** tải `Maestro_m_setup.bat` (luôn tải bản mới nhất), bấm đúp. Mở http://ai-orchestrator.localhost/
 - **Cài Mac:** tải `Maestro_mac.zip`, giải nén, chuột phải `Maestro_setup.command` → Open.

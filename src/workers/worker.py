@@ -14,87 +14,6 @@ IMG_EXT = (".png", ".jpg", ".jpeg", ".webp", ".gif")
 
 IMG_MAKE = re.compile(r"vẽ|tạo (?:ảnh|hình|asset|icon|banner|keyframe|storyboard|sprite|logo|thumbnail)|render|imagegen|keyframe|"
                       r"sprite|\.png|\.jpe?g|\.webp|minh ho[ạa]|thumbnail|poster|banner|artwork|background|\bbg\b|logo|asset", re.I)
-IMG_FAIL_F = "img_fail.json"      # giờ mở lại vẽ ảnh của từng bên (hạn mức), hiện ở Cài đặt và mục hạn mức gửi Claude
-
-
-# Gemini CLI (Antigravity) hết lượt vẽ ảnh: vẫn báo SUCCESS, lỗi nằm trong câu trả lời / log. Hạn mức vẽ của CLI tách khỏi
-# Gemini web/app. Thông báo có giờ mở lại ("Your quota will reset after 3h20m14s").
-IMG_QUOTA_RE = re.compile(r"image generation quota exceeded|exhausted your capacity on this model", re.I)
-IMG_RESET_RE = re.compile(r"reset after\s*(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?", re.I)
-
-
-def img_quota_until(text):
-    """Thông báo hết lượt vẽ ảnh -> giờ mở lại (timestamp); không phải lỗi hết lượt vẽ -> 0."""
-    if not IMG_QUOTA_RE.search(text or ""):
-        return 0
-    m = IMG_RESET_RE.search(text)
-    secs = sum(int(x or 0) * k for x, k in zip(m.groups(), (3600, 60, 1))) if m else 0
-    return int(time.time() + (secs if secs > 0 else 3 * 3600))      # không đọc được giờ -> ước 3 giờ
-
-
-def mark_img_quota(worker, until):
-    """Bên này hết lượt vẽ ảnh: nhớ giờ mở lại."""
-    d = rjson(DATA / IMG_FAIL_F, {}) or {}
-    d[worker + "_until"] = int(until)
-    wjson(DATA / IMG_FAIL_F, d)
-
-
-def img_block_until(worker):
-    """Giờ mở lại vẽ ảnh của 1 bên (để hiện trong Cài đặt); 0 = đang vẽ được / không rõ."""
-    u = float((rjson(DATA / IMG_FAIL_F, {}) or {}).get(worker + "_until") or 0)
-    return int(u) if u > time.time() else 0
-
-
-CODE_DRAWN = "_ve_bang_code"      # ảnh Gemini tự vẽ bằng code sau khi hết lượt vẽ AI (không tính là ảnh đạt)
-
-
-def _imgs(d):
-    return [f for f in d.rglob("*") if f.suffix.lower() in IMG_EXT and "_backup" not in f.parts and CODE_DRAWN not in f.parts]
-
-
-AGY_LOG_LINE = re.compile(r"^E(\d{2})(\d{2}) (\d{2}):(\d{2}):(\d{2})\.\d+\s+\d+ generate_image\.go:\d+\] error generating image: (.*)$", re.M)
-
-
-def agy_img_error(t0):
-    """Log Gemini CLI của lần chạy này (tạo sau t0): lần đầu báo lỗi vẽ ảnh -> (thời điểm lỗi, giờ mở lại); không có -> (0, 0).
-    Gemini hết lượt vẽ vẫn báo SUCCESS và có khi tự vẽ bằng code (Python/PIL) mà không nói -> phải đọc log mới biết."""
-    d = Path.home() / ".gemini" / "antigravity-cli" / "log"
-    try:
-        logs = sorted((f for f in d.glob("cli-*.log") if f.stat().st_mtime >= t0 - 5), key=lambda f: f.stat().st_mtime)
-    except Exception:
-        return 0, 0
-    yr = datetime.datetime.now().year
-    for f in logs:
-        try:
-            txt = f.read_text(encoding="utf-8", errors="replace")
-        except Exception:
-            continue
-        for m in AGY_LOG_LINE.finditer(txt):
-            mo, dd, hh, mi, ss, msg = m.groups()
-            try:
-                at = datetime.datetime(yr, int(mo), int(dd), int(hh), int(mi), int(ss)).timestamp()
-            except ValueError:
-                continue
-            if at >= t0 - 5:
-                return at, img_quota_until(msg) or int(time.time() + 3 * 3600)
-    return 0, 0
-
-
-def set_aside_code_drawn(v, since):
-    """Ảnh tạo SAU lúc hết lượt vẽ AI = Gemini tự vẽ bằng code -> chuyển vào _ve_bang_code (giữ lại để xem, không tính đạt)."""
-    moved = []
-    for f in _imgs(v):
-        try:
-            if f.stat().st_mtime >= since - 1:
-                dst = v / CODE_DRAWN / f.relative_to(v)
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                os.replace(f, dst)
-                moved.append(str(f.relative_to(v)).replace("\\", "/"))
-        except Exception:
-            pass
-    return moved
-
-
 def with_criteria(text, proj):
     """Gửi kèm tiêu chí nghiệm thu (tasks/criteria.md) cho worker ngay từ đầu để tự kiểm trước khi nộp -> ít bị chấm trượt."""
     f = Path(proj) / "tasks" / "criteria.md"
@@ -105,7 +24,7 @@ def with_criteria(text, proj):
 
 
 EXPORT_SKIP_NAMES = {"TASK.md", "worker.log", "status.json", "result.md", "review.json", "prompt.md", "last.txt"}
-EXPORT_SKIP_DIRS = {"_backup", CODE_DRAWN}
+EXPORT_SKIP_DIRS = {"_backup"}
 
 
 GROUP_BY_EXT = [("images", (".png", ".jpg", ".jpeg", ".webp", ".gif", ".psd", ".svg")),
@@ -259,7 +178,7 @@ def judge_refs(proj, v, judged):
     judged = {Path(x).resolve() for x in judged}
     inp = Path(os.environ.get("AIO_INPUT") or proj / "input")
     sent = imgs_in(inp) if inp.is_dir() else []
-    done = imgs_in(proj.parent, (".work", "_ban_cu", CODE_DRAWN, STORE_NAME)) if proj.name == ".work" else []
+    done = imgs_in(proj.parent, (".work", "_ban_cu", STORE_NAME)) if proj.name == ".work" else []
     text = " ".join(f.read_text(encoding="utf-8", errors="replace") for f in (v / "TASK.md", proj / "tasks" / "criteria.md")
                     if f.is_file()).lower()
     named = [f for f in sent + done if f.name.lower() in text]
@@ -367,13 +286,12 @@ def changed_files(d, backup, since):
 def cmd_worker(argv):
     import argparse
     ap = argparse.ArgumentParser(prog="worker")
-    ap.add_argument("worker", choices=["codex", "gemini"])
+    ap.add_argument("worker", choices=["codex"])      # v15: chỉ còn ChatGPT (bỏ hẳn Gemini)
     ap.add_argument("--task", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--model")
     ap.add_argument("--timeout", type=int, default=900)
     ap.add_argument("--vdir")
-    ap.add_argument("--write", action="store_true")
     ap.add_argument("--hard", action="store_true")
     ap.add_argument("--group", default="", help="nhóm thư mục kết quả (vd icons, screenshots): mọi việc cùng nhóm chung 1 thư mục")
     ap.add_argument("--bg", action="store_true", help="giao xong trả về ngay (worker chạy nền); chờ cả lô bằng lệnh wait")
@@ -419,35 +337,26 @@ def cmd_worker(argv):
         return wait_status(v, a.timeout + 180 + (1800 if (proj / "tasks" / "criteria.md").is_file() else 0))   # + thời gian tự chấm/sửa
     wjson(v / "status.json", {**st, "status": "running", "pid": os.getpid()})   # Hủy task -> dừng được worker này
     st["_slot"] = str(worker_slot() or "")      # đủ số worker đang chạy trên máy -> chờ tới lượt
-    exe = find_bin("codex" if a.worker == "codex" else "agy")
+    exe = find_bin("codex")
     task_txt = task.read_text(encoding="utf-8") if task.exists() else ""
-    want_img = (a.worker == "codex" or a.write or bool(edit)) and bool(IMG_MAKE.search(task_txt))
+    want_img = bool(IMG_MAKE.search(task_txt))
     bad_edit = edit_refused(edit) if edit else ""
-    cfgd = rjson(CFG_FILE, {}) or {}
-    key = cfgd.get("gemini_key", "") if a.worker == "gemini" else ""
-    # Gemini: không có Antigravity / chưa đăng nhập / đang hết lượt -> dùng Gemini API key (nếu người dùng đã thêm).
-    # Đây là ngoại lệ DUY NHẤT ngoài gói trả phí (người dùng tự thêm key).
-    use_api = bool(key) and not edit and (not exe or ((cfgd.get("ais") or {}).get("gemini") or {}).get("ok") is False
-                                          or bool(limits().get("gemini")))
-    if key and edit and not exe:
-        bad_edit = bad_edit or "Gemini qua API key không sửa file được: giao codex hoặc tự sửa"
     if edit and not bad_edit:
         st["edit_dir"] = str(edit)
         st["backup"] = backup_dir(edit, v / "_backup")
-    ub = usage_block(a.worker, fresh=a.worker == "codex") if not use_api else 0
+    pol = policy_check(a.worker)                    # provider policy: AI bị tắt / hãng đã báo khoá -> không gọi
+    ub = 0 if pol else usage_block(a.worker, fresh=True)
     if bad_edit:
         st.update(status="failed", error=bad_edit)
+    elif pol:
+        st.update(status="blocked", error=pol)
     elif ub:
         st.update(status="limit", reset=ub, error=("Gói đã dùng gần hết — Maestro tạm dừng AI này để không dùng credit; "
                                                    "dùng lại lúc " + datetime.datetime.fromtimestamp(ub).strftime("%H:%M %d/%m")))
     elif not task.exists():
         st.update(status="failed", error=f"Không thấy {task}")
-    elif not exe and not use_api:
+    elif not exe:
         st.update(status="failed", error="Worker chưa cài")
-    elif use_api:
-        text = with_criteria(task.read_text(encoding="utf-8"), proj)
-        (v / "TASK.md").write_text(text, encoding="utf-8")
-        api_worker(st, v, key, text, a)
     else:
         text = with_criteria(task.read_text(encoding="utf-8"), proj)
         (v / "TASK.md").write_text(text, encoding="utf-8")
@@ -457,40 +366,19 @@ def cmd_worker(argv):
                      "Excel/Word/PowerPoint: dùng Python (openpyxl, python-docx, python-pptx); không chuyển đổi định dạng file. "
                      "Câu trả lời cuối: liệt kê từng file đã sửa và đã sửa gì. ") if edit else ""
         end_note = "Câu trả lời cuối: nếu sản phẩm là văn bản thì ghi ĐẦY ĐỦ nội dung sản phẩm (không chỉ tóm tắt); nếu tạo file thì liệt kê file đã tạo."
-        if a.worker == "codex":
-            drive_note = ("Được sửa TRỰC TIẾP file Google (Sheets/Docs/Slides) bằng kết nối Google Drive của bạn: chỉ sửa đúng file/link "
-                          "trong yêu cầu, không xoá/di chuyển/chia sẻ file, không dùng kết nối khác (Gmail, Calendar...). Đọc lại sau khi sửa "
-                          "để kiểm tra. Không có kết nối Google Drive thì nói rõ, không làm cách khác. ") if a.drive else ""
-            prompt = (drive_note + f"Thực hiện đúng yêu cầu trong {v / 'TASK.md'}. File đầu vào (chỉ đọc): {inp_}. "
-                      + (edit_note or "Ghi mọi file kết quả vào thư mục hiện tại. ") + end_note)
-            cmd = [exe, "exec", "--skip-git-repo-check", *CODEX_SANDBOX, "-C", str(edit or v),
-                   "--output-last-message", str(v / "result.md")]
-            mods, eff = pick_model("codex", os.environ.get("AIO_MODE", "balanced"), os.environ.get("AIO_HARD") == "1")
-            mods = [a.model] if a.model else list(mods)
-            base_cmd = cmd + ["-c", f'model_reasoning_effort="{eff}"'] + (DRIVE_APPROVE if a.drive else [])
-            cands = [base_cmd + ["-m", m_, prompt] for m_ in mods] + [base_cmd + [prompt]]   # model không dùng được -> thử model kế, cuối cùng mặc định
-            cmd = cands[0]
-            cwd = edit or v                 # Codex chỉ được ghi trong thư mục làm việc của nó (sandbox)
-        else:
-            md_ = os.environ.get("AIO_MODE", "balanced")
-            # Balanced: medium; lên high khi Claude đánh dấu việc khó (--hard) hoặc giao lại vì lỗi (v2+). Pro: bước quá khó.
-            hard_ = os.environ.get("AIO_HARD") == "1" or (md_ == "balanced" and (a.hard or v.name != "v1"))
-            gm, _ = pick_model("gemini", md_, hard_)
-            inp = inp_
-            gtext = (f"{text}\n\n---\nFile đầu vào (chỉ đọc): {inp}. " + (edit_note or
-                     f"Lưu mọi file kết quả (ảnh, tài liệu) vào thư mục hiện tại: {v}. ") + end_note)
-            cmd = [exe, "-p", gtext, "--output-format", "json", "--add-dir", str(proj)]
-            if os.path.isdir(inp):
-                cmd += ["--add-dir", inp]
-            if edit:
-                cmd += ["--add-dir", str(edit)]
-            write_ = a.write or bool(edit)  # cho Gemini tự ghi file không cần hỏi (chỉ khi task cần tạo/sửa file)
-            if write_:
-                cmd += ["--dangerously-skip-permissions", "--sandbox"]
-            plain = [exe, "-p", gtext, "--output-format", "json"] + (["--dangerously-skip-permissions", "--sandbox"] if write_ else [])
-            cands = ([cmd + ["--model", a.model or gm]] if (a.model or gm) else []) + [cmd, plain]   # cờ không hỗ trợ -> bản đơn giản
-            cmd = cands[0]
-            cwd = v
+        drive_note = ("Được sửa TRỰC TIẾP file Google (Sheets/Docs/Slides) bằng kết nối Google Drive của bạn: chỉ sửa đúng file/link "
+                      "trong yêu cầu, không xoá/di chuyển/chia sẻ file, không dùng kết nối khác (Gmail, Calendar...). Đọc lại sau khi sửa "
+                      "để kiểm tra. Không có kết nối Google Drive thì nói rõ, không làm cách khác. ") if a.drive else ""
+        prompt = (drive_note + f"Thực hiện đúng yêu cầu trong {v / 'TASK.md'}. File đầu vào (chỉ đọc): {inp_}. "
+                  + (edit_note or "Ghi mọi file kết quả vào thư mục hiện tại. ") + end_note)
+        cmd = [exe, "exec", "--skip-git-repo-check", *CODEX_SANDBOX, "-C", str(edit or v),
+               "--output-last-message", str(v / "result.md")]
+        mods, eff = pick_model("codex", os.environ.get("AIO_MODE", "balanced"), os.environ.get("AIO_HARD") == "1")
+        mods = [a.model] if a.model else list(mods)
+        base_cmd = cmd + ["-c", f'model_reasoning_effort="{eff}"'] + (DRIVE_APPROVE if a.drive else [])
+        cands = [base_cmd + ["-m", m_, prompt] for m_ in mods] + [base_cmd + [prompt]]   # model không dùng được -> thử model kế, cuối cùng mặc định
+        cmd = cands[0]
+        cwd = edit or v                 # Codex chỉ được ghi trong thư mục làm việc của nó (sandbox)
         t0 = time.time()
         st["t0"] = t0
         for i_, cmd in enumerate(cands):
@@ -498,6 +386,8 @@ def cmd_worker(argv):
             if to:
                 break
             low_ = (so + se).lower()
+            if code != 0 and BLOCK_RE.search((se + so)[-4000:]):
+                break                           # hãng báo khoá/vi phạm: không thử model khác
             bad_flag = code != 0 and ("flag provided but not defined" in low_ or "unknown flag" in low_ or "unknown option" in low_)
             bad_model = code != 0 and not bad_flag and "model" in low_ and any(k in low_ for k in (
                 "not found", "not supported", "does not exist", "invalid", "unknown", "not available", "no access"))
@@ -514,24 +404,11 @@ def cmd_worker(argv):
             note_warn(a.worker, se + so)
         st.update(seconds=round(time.time() - t0), exit_code=code)
         (v / "worker.log").write_text(f"--- stdout ---\n{so}\n--- stderr ---\n{se}\n", encoding="utf-8")
-        if a.worker == "gemini" and so.strip():
-            try:
-                resp = json.loads(so).get("response") or so
-            except Exception:
-                resp = so
-            (v / "result.md").write_text(resp, encoding="utf-8")
-            if want_img:
-                qu = img_quota_until(str(resp) + "\n" + se[-3000:])
-                at, qu2 = agy_img_error(t0)
-                if at:                                 # hết lượt vẽ AI giữa chừng: ảnh tạo sau lúc đó là vẽ bằng code
-                    qu = qu or qu2
-                    cd = set_aside_code_drawn(v, at)
-                    if cd:
-                        st["code_drawn"] = cd
-                if qu:
-                    st["img_quota_until"] = qu
         res = v / "result.md"
-        if to:
+        pb = policy_hit(a.worker, se[-3000:] + "\n" + so[-3000:]) if code != 0 else ""
+        if pb:                                 # hãng báo khoá/vi phạm: ngắt AI này, không thử lại
+            st.update(status="blocked", error=pb)
+        elif to:
             st.update(status="timeout", error=f"Quá {a.timeout}s")
         elif code != 0 and is_limit(se[-1500:] + "\n" + so[-1500:]):
             lm = note_limit(a.worker, se + "\n" + so)
@@ -544,19 +421,6 @@ def cmd_worker(argv):
             st.update(status="failed", error="Worker không trả kết quả")
         else:
             st["status"] = "completed"
-        qu = int(st.get("img_quota_until") or 0)
-        if qu:                    # Gemini hết lượt vẽ ảnh (CLI vẫn báo xong): báo đúng để Claude quyết giao bên kia hay chờ
-            mark_img_quota(a.worker, qu)
-            got = len(_imgs(v))
-            st["error"] = ("Gemini hết lượt vẽ ảnh, vẽ lại được lúc " + datetime.datetime.fromtimestamp(qu).strftime("%H:%M")
-                           + (f"; đã vẽ {got} ảnh, phần còn lại chưa vẽ" if got else "; chưa vẽ được ảnh nào")
-                           + (f"; {len(st['code_drawn'])} ảnh tự vẽ bằng code đã chuyển vào {CODE_DRAWN}" if st.get("code_drawn") else ""))
-            if not got and st.get("status") == "completed":
-                st.update(status="limit", reset=qu)
-    if key and not use_api and not edit and not st.get("img_quota_until") and "exit_code" in st \
-            and st.get("status") in ("limit", "failed"):   # Antigravity hết lượt/lỗi -> thử Gemini API key (ngoại lệ duy nhất)
-        st["agy_error"] = st.pop("error", "")[:300]
-        api_worker(st, v, key, (v / "TASK.md").read_text(encoding="utf-8") if (v / "TASK.md").exists() else "", a)
     st["files"] = sorted(str(f.relative_to(v)).replace("\\", "/") for f in v.rglob("*")
                          if f.is_file() and f.name not in ("TASK.md", "worker.log", "status.json", "result.md")
                          and "_backup" not in f.relative_to(v).parts)

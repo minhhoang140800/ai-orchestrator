@@ -178,7 +178,6 @@ if ($cFree -lt 2) {
     MoveToDrive (Join-Path $env:USERPROFILE '.cache\claude') (Join-Path $base 'claude-cache')
     MoveToDrive (Join-Path $env:APPDATA 'npm') (Join-Path $base 'npm')
     MoveToDrive (Join-Path $env:LOCALAPPDATA 'npm-cache') (Join-Path $base 'npm-cache')
-    MoveToDrive (Join-Path $env:LOCALAPPDATA 'agy') (Join-Path $base 'agy')
     MoveToDrive (Join-Path $env:USERPROFILE '.local\bin') (Join-Path $base 'local-bin')
     Line ('O ' + $sys + ' con ' + $cFree + ' GB') ('-> cai sang ' + $base) 'Yellow'
   } else {
@@ -211,7 +210,6 @@ $null = Step 'ChatGPT (Codex)' { HasCodex } {
   $np = Join-Path $env:APPDATA 'npm'
   if ((Test-Path $np) -and ($env:Path -notlike "*$np*")) { $env:Path = $env:Path + ';' + $np }
 }
-$null = Step 'Gemini (Antigravity)' { Has agy } { & powershell.exe -NoProfile -ExecutionPolicy Bypass -Command 'Invoke-RestMethod https://antigravity.google/cli/install.ps1 | Invoke-Expression' }
 
 $py = FindPy
 Line $M.libs $M.installing 'Yellow'

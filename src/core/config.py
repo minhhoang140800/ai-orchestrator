@@ -2,11 +2,11 @@
 # Mọi module dùng chung 1 không gian tên (dev: app.py nạp lần lượt; build: ghép thành 1 file),
 # nên KHÔNG import chéo giữa các module. Thứ tự nạp: PARTS trong assemble.py.
 
-"""AI Orchestrator: Claude làm PM, giao việc cho ChatGPT/Codex và Gemini/Antigravity.
+"""AI Orchestrator: Claude làm PM, giao việc cho ChatGPT/Codex.
 Một file duy nhất. Chạy trên máy, dữ liệu nằm trên máy.
 
   pythonw app.py [--background]       chạy nền + mở giao diện (http://127.0.0.1:8765)
-  python app.py worker codex|gemini   (Claude dùng) giao 1 sub-task cho worker
+  python app.py worker codex          (Claude dùng) giao 1 sub-task cho worker
   python app.py check files|png ...   (Claude dùng) kiểm tra file kết quả
 """
 import base64
@@ -27,9 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-# Chỉ dùng trong gói trả phí (Claude Max / ChatGPT Plus / Google AI Pro) — cố định trong code, không phải tuỳ chọn hay luật cho AI:
-# xoá biến môi trường API key / tính phí theo API để claude, codex, agy (và mọi lệnh con) luôn dùng tài khoản gói đã đăng nhập.
-# Ngoại lệ duy nhất: Gemini API key người dùng tự thêm trong Cài đặt (lưu ở data/config.json, app gọi thẳng, không qua biến này).
+# Chỉ dùng trong gói trả phí (Claude Pro/Max, ChatGPT) — cố định trong code, không phải tuỳ chọn hay luật cho AI:
+# xoá biến môi trường API key / tính phí theo API để claude, codex (và mọi lệnh con) luôn dùng tài khoản gói đã đăng nhập.
+# v15: bỏ hẳn Gemini (Google không cho app bên thứ ba gọi Antigravity CLI bằng gói cá nhân) - không còn ngoại lệ API key.
 PLAN_ONLY_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX",
                  "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI")
 for _k in PLAN_ONLY_ENV:
@@ -60,10 +60,6 @@ def app_url(port=None):
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 NO_WINDOW = 0x08000000 if IS_WIN else 0
-# Gemini CLI (Antigravity) tự cập nhật nền ~15-40 phút/lần bằng tiến trình mở console riêng -> trên máy dùng Windows Terminal
-# làm console mặc định sẽ bật cửa sổ đen. Tắt cơ chế đó (mọi lệnh agy do app / Claude / worker gọi đều kế thừa biến này);
-# Maestro tự cập nhật Gemini CLI ngầm mỗi ngày 1 lần (agy_update_loop).
-os.environ.setdefault("AGY_CLI_DISABLE_AUTO_UPDATE", "true")
 def machine():
     """Số luồng CPU và RAM (GB) của máy."""
     cpu, ram = os.cpu_count() or 2, 8.0
@@ -125,7 +121,6 @@ CODEX_SANDBOX = (["--sandbox", "workspace-write", "-c", 'windows.sandbox="unelev
 AIS = {
     "claude": {"bin": "claude", "login": ["auth", "login"], "test": ["-p", PING]},
     "codex": {"bin": "codex", "login": ["login"], "test": ["exec", "--skip-git-repo-check", *CODEX_SANDBOX, PING]},
-    "gemini": {"bin": "agy", "login": [], "test": ["-p", PING]},
 }
 ICON_SVG = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="103 103 1049 1049"><rect x="103" y="103" width="1049" height="1049" rx="250" fill="#1A1A1A"/><g fill="#FFF"><path id="L" d="M380 345H628A15 15 0 0 1 643 360V480A15 15 0 0 1 628 495H515A15 15 0 0 0 500 510V707A15 15 0 0 1 485 722H380A65 65 0 0 1 315 657V410A65 65 0 0 1 380 345Z"/><use href="#L" transform="rotate(180 627.5 627)"/><rect x="560" y="559" width="133" height="136" rx="34"/></g></svg>'
 
@@ -169,6 +164,9 @@ def load_cfg():
     if c["instructions"].startswith(OLD_DEFAULT_PREFIX):     # bỏ hướng dẫn mặc định của bản cũ
         c["instructions"] = ""
     c.setdefault("ais", {})
+    for k in ("gemini_key", "gemini_api_models", "gemini_list"):    # v15: bỏ hẳn Gemini -> xoá key / dữ liệu Gemini đã lưu trên máy
+        c.pop(k, None)
+    c["ais"].pop("gemini", None)
     for a in c["ais"].values():
         a.pop("pending", None)
         a.pop("code", None)

@@ -68,7 +68,7 @@ def resume_at(t):
 
 
 def open_sub_dir(tid, sub):
-    """Mở thư mục kết quả của 1 việc đã giao (work/<ID>/vN mới nhất, gồm cả bên làm thay gpt/ gemini/)."""
+    """Mở thư mục kết quả của 1 việc đã giao (work/<ID>/vN mới nhất, gồm cả bên làm thay gpt/)."""
     t = TASKS.get(tid)
     if not t or not re.fullmatch(r"[\w.-]{1,60}", sub or ""):
         return {"error": "Không tìm thấy việc"}

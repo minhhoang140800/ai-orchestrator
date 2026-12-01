@@ -222,8 +222,9 @@ def cmd_judge(argv):
     st = {"worker": "judge", "model": model, "out_dir": str(v)}
     wjson(v / "status.json", {**st, "status": "running"})
     crit = Path(a.criteria)
-    if not find_bin("claude") or not crit.is_file() or not imgs:
-        st.update(status="failed", error="Chưa cài Claude" if not find_bin("claude") else f"Không thấy tiêu chí {crit}" if not crit.is_file() else "Không có file để chấm")
+    pol = policy_check("claude")
+    if pol or not find_bin("claude") or not crit.is_file() or not imgs:
+        st.update(status="failed", error=pol or ("Chưa cài Claude" if not find_bin("claude") else f"Không thấy tiêu chí {crit}" if not crit.is_file() else "Không có file để chấm"))
     else:
         todo, final, fixed, rnd = list(imgs), {}, [], 0
         while True:

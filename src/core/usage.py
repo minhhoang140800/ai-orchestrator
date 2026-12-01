@@ -12,7 +12,7 @@ def usage_loop():
             dlog(f"usage_loop: {e}")
 
 
-# Chỉ cụm từ mà Claude/Codex/Gemini thật sự in ra khi hết hạn mức (chữ lẻ như "quota", "429" dễ trùng nội dung bài làm)
+# Chỉ cụm từ mà Claude/Codex thật sự in ra khi hết hạn mức (chữ lẻ như "quota", "429" dễ trùng nội dung bài làm)
 LIMIT_RE = re.compile(r"usage limit|limit reached|reached your (?:usage |rate )?limit|hit your (?:usage )?limit|rate limit(?:ed| exceeded)?"
                       r"|quota (?:exceeded|exhausted)|exceeded (?:your |the )?(?:current )?quota|resource_exhausted|resource exhausted"
                       r"|too many requests|\b429\b[^\n]{0,40}(?:limit|quota|too many)|limit will reset|out of (?:usage|credits)")
@@ -24,7 +24,7 @@ def is_limit(text):
 
 
 def parse_reset(text, now_ts=None):
-    """Đọc giờ được dùng lại từ thông báo hết hạn mức (Claude/Codex/Gemini). Không đọc được -> None."""
+    """Đọc giờ được dùng lại từ thông báo hết hạn mức (Claude/Codex). Không đọc được -> None."""
     now_ts = now_ts or time.time()
     s = (text or "").lower()
     m = re.search(r"\|(\d{10})\b", s) or re.search(r"reset[^0-9]{0,20}(\d{10})\b", s)
@@ -118,10 +118,13 @@ _usage_lock = threading.Lock()
 
 
 def usage_refresh(force=False, only=None):
-    """Đọc lại mức dùng (Claude: tối đa 1 lần/2 phút; ChatGPT: đọc file trên máy) -> data/usage.json (worker đọc chung)."""
+    """Đọc lại mức dùng ChatGPT (Codex tự ghi trong file phiên trên máy) -> data/usage.json (worker đọc chung).
+    Claude: v15 bỏ hẳn (trước đây đọc token đăng nhập rồi hỏi máy chủ Anthropic - Anthropic không cho dùng token ngoài Claude Code);
+    hạn mức Claude chỉ biết khi CLI báo hết lượt."""
     with _usage_lock:
         d = rjson(USAGE_F, {}) or {}
-        for ai, fn, ttl in (("codex", codex_usage, 20), ("claude", claude_usage, 120)):
+        d.pop("claude", None)
+        for ai, fn, ttl in (("codex", codex_usage, 20),):
             if only and ai not in only:
                 continue
             if force or time.time() - (d.get(ai) or {}).get("checked", 0) > ttl:
@@ -200,7 +203,7 @@ def quota_md(fresh=False):
     lm = limits()
     hm = lambda ts: datetime.datetime.fromtimestamp(ts).strftime("%H:%M" if ts - time.time() < 20 * 3600 else "%d/%m %H:%M")
     out = []
-    for ai, name in (("codex", "ChatGPT"), ("gemini", "Gemini"), ("claude", "Claude")):
+    for ai, name in (("codex", "ChatGPT"), ("claude", "Claude")):
         u, parts = d.get(ai) or {}, []
         if u.get("known"):
             for k, lab in (("five_hour", "5 giờ"), ("week", "tuần")):
@@ -209,13 +212,7 @@ def quota_md(fresh=False):
                     parts.append(f"{lab} còn {round(w['left'])}%" + (f" (reset {hm(w['resets_at'])})" if w.get("resets_at") else ""))
         if ai in lm:
             parts.insert(0, f"ĐANG HẾT LƯỢT tới {hm(lm[ai]['until'])}")
-        try:
-            iu = img_block_until(ai) if ai != "claude" else 0
-        except Exception:
-            iu = 0
-        if iu:
-            parts.append(f"vẽ ảnh hết lượt tới {hm(iu)}")
-        out.append(f"{name}: " + ("; ".join(parts) if parts else ("không đọc được mức dùng (chỉ biết khi hết lượt)" if ai == "gemini"
+        out.append(f"{name}: " + ("; ".join(parts) if parts else ("không đọc mức dùng (chỉ biết khi hết lượt)" if ai == "claude"
                                                                   else "chưa đọc được mức dùng")))
     return " · ".join(out)
 
@@ -224,7 +221,7 @@ def usage_counts():
     """App tự đếm: số lượt / phút của mỗi AI hôm nay và 7 ngày qua (từ lịch sử task trên máy)."""
     now_ = time.time()
     day0 = datetime.datetime.combine(datetime.date.today(), datetime.time()).timestamp()
-    out = {k: {ai: {"runs": 0, "mins": 0} for ai in ("claude", "codex", "gemini")} for k in ("today", "week")}
+    out = {k: {ai: {"runs": 0, "mins": 0} for ai in ("claude", "codex")} for k in ("today", "week")}
     for t in list(TASKS.values()):
         pm = t.get("pm") or "claude"
         for m in t.get("messages", []):
@@ -232,7 +229,7 @@ def usage_counts():
                 continue
             items = [(pm, (m.get("ended_ts") or now_) - m["started_ts"], m["started_ts"])]
             items += [(x.get("worker"), x.get("seconds") or 0, x.get("ts") or m["started_ts"]) for x in m.get("subs") or []
-                      if x.get("worker") in ("codex", "gemini")]
+                      if x.get("worker") == "codex"]
             for ai, sec, ts in items:
                 for k, since in (("today", day0), ("week", now_ - 7 * 86400)):
                     if ts >= since and ai in out[k]:
@@ -247,7 +244,7 @@ def usage_counts():
 def usage_state(force=False):
     d = usage_refresh(force=force)
     lm = limits()
-    return {"claude": d.get("claude") or {}, "codex": d.get("codex") or {},
-            "gemini": {"known": False, "note": "Gemini chưa cho đọc mức dùng — chỉ biết khi hết lượt",
-                       **({"limit_until": lm["gemini"]["until"]} if "gemini" in lm else {})},
+    return {"claude": {"known": False, "note": "Claude không cho app đọc mức dùng — chỉ biết khi hết lượt",
+                       **({"limit_until": lm["claude"]["until"]} if "claude" in lm else {})},
+            "codex": d.get("codex") or {},
             "plans": {k: CFG["ais"].get(k, {}).get("plan", "") for k in ("claude", "codex")}, "counts": usage_counts()}

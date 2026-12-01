@@ -1,7 +1,7 @@
 # Maestro — điểm vào. Khi phát triển: nạp lần lượt các module trong assemble.PARTS vào chung 1 không gian tên
 # (giống hệt bản 1 file mà build.py ghép ra cho người dùng), rồi phân lệnh: serve / worker / wait / check / judge.
 #   python src/app.py                 chạy app (AIO_HOME, AIO_PORT, AIO_NO_BROWSER để thử)
-#   python src/app.py worker codex|gemini | wait | check | judge ...   lệnh con Claude gọi
+#   python src/app.py worker codex | wait | check | judge ...   lệnh con Claude gọi
 import sys as _sys
 from pathlib import Path as _Path
 

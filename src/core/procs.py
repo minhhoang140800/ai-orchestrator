@@ -10,9 +10,7 @@ def find_bin(name):
     p = shutil.which(name)
     if p:
         return p
-    cands = [Path.home() / ".local" / "bin", Path(os.environ.get("APPDATA", "")) / "npm",
-             Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "antigravity-cli",
-             Path.home() / ".antigravity" / "bin"]
+    cands = [Path.home() / ".local" / "bin", Path(os.environ.get("APPDATA", "")) / "npm"]
     for d in cands:
         for ext in ([".exe", ".cmd", ""] if IS_WIN else [""]):
             c = d / (name + ext)
@@ -127,7 +125,7 @@ def worker_slot():
 
 
 def kill_workers(t):
-    """Hủy task: dừng cả worker ChatGPT/Gemini đang chạy tách rời (ghi pid trong work/<ID>/vN/status.json)."""
+    """Hủy task: dừng cả worker ChatGPT đang chạy tách rời (ghi pid trong work/<ID>/vN/status.json)."""
     w = wdir(t) / "work"
     if not w.exists():
         return
@@ -201,10 +199,10 @@ def open_path(p, select=""):
 def refresh_path():
     """Lấy PATH mới nhất từ registry (CLI vừa cài xong vẫn tìm thấy) + tìm Node.js ở các nơi hay cài
     (Program Files, nvm, volta, fnm, scoop...) để Codex (chạy bằng node) luôn chạy được."""
-    if IS_MAC:     # app mở từ Launchpad/đăng nhập máy có PATH rất ngắn -> thêm chỗ Homebrew, npm, Claude, agy hay cài
+    if IS_MAC:     # app mở từ Launchpad/đăng nhập máy có PATH rất ngắn -> thêm chỗ Homebrew, npm, Claude hay cài
         h = str(Path.home())
-        extra = ["/opt/homebrew/bin", "/usr/local/bin", h + "/.local/bin", h + "/.npm-global/bin", h + "/.agy/bin",
-                 h + "/.local/share/agy/bin", "/opt/homebrew/opt/node/bin"]
+        extra = ["/opt/homebrew/bin", "/usr/local/bin", h + "/.local/bin", h + "/.npm-global/bin",
+                 "/opt/homebrew/opt/node/bin"]
         cur = os.environ.get("PATH", "").split(":")
         os.environ["PATH"] = ":".join([x for x in extra if os.path.isdir(x) and x not in cur] + cur)
         return

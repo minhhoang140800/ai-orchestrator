@@ -211,7 +211,7 @@ class H(BaseHTTPRequestHandler):
                                    "templates": [{"id": x["id"], "name": x["name"], "steps": len(x.get("steps", []))} for x in templates()], "instructions": CFG["instructions"], "mem_auto": mem_text(),
                                    "tasks": ts, "version": VERSION, "release": RELEASE, "autostart": autostart_on(), "os": "mac" if IS_MAC else "win" if IS_WIN else "other", "updated": upd, "update_fail": fail,
                                    "machine": {"cpu": CPU, "ram": RAM_GB, "max": MAX_RUNNING}, "setup": setup_state(),
-                                   "learn": learn_state(), "remote": remote_state()})
+                                   "learn": learn_state(), "remote": remote_state(), "policy": policy_state()})
         if u.path == "/api/registry":
             return self.send(200, registry(force=q.get("force", [""])[0] == "1"))
         if u.path == "/api/task":
@@ -284,8 +284,8 @@ class H(BaseHTTPRequestHandler):
                 CFG["instructions"] = str(d.get("instructions") or "")[:20000]
                 save_cfg()
             return {"ok": True, "msg": "Đã lưu ghi nhớ"}
-        if path == "/api/gemini-key":
-            return set_gemini_key(str(d.get("key") or ""))
+        if path == "/api/policy/clear" and d.get("ai") in PROVIDERS:   # người dùng đã kiểm tra tài khoản xong: bật lại AI
+            return policy_clear(d["ai"])
         if path == "/api/update":
             return update_now(force=bool(d.get("force")))
         if path == "/api/pick":
@@ -421,7 +421,6 @@ def serve(background=False):
     threading.Thread(target=ensure_libs, daemon=True).start()
     threading.Thread(target=usage_loop, daemon=True).start()
     threading.Thread(target=check_update, daemon=True).start()
-    threading.Thread(target=agy_update_loop, daemon=True).start()
     threading.Thread(target=remote_watch, daemon=True).start()
     if not background and not os.environ.get("AIO_NO_BROWSER"):
         webbrowser.open(url)

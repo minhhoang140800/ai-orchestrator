@@ -10,11 +10,13 @@
 
 ## Sản phẩm
 Maestro = web app chạy trên máy người dùng (Windows chính, có bản Mac) tại http://ai-orchestrator.localhost/
-(cổng 80, lỗi thì :8765). Claude Code (headless `claude -p`) làm PM, giao việc cho worker ChatGPT (Codex CLI)
-và Gemini (Antigravity CLI `agy`), dùng gói Claude Max / ChatGPT Plus / Google AI Pro sẵn có, không API key.
+(cổng 80, lỗi thì :8765). Claude Code (headless `claude -p`) làm PM, giao việc cho worker ChatGPT (Codex CLI),
+dùng gói Claude / ChatGPT sẵn có của người dùng, không API key. v15: bỏ hẳn Gemini (Google không cho app bên thứ ba gọi
+Antigravity CLI bằng gói cá nhân). Provider policy (`core/policy.py`, `PROVIDERS`, `policy_check`/`policy_hit`): AI nào được dùng,
+qua đường nào; hãng báo khoá/vi phạm -> ngắt AI đó, không thử lại. Không đọc/lưu/gửi token đăng nhập của CLI.
 Không có Claude trả phí: ChatGPT (Codex) làm PM (`pick_pm`, hướng dẫn ghi vào AGENTS.md). Không có gói trả phí nào: chế độ Free
-(`free_setup`, `FREE_RULES`) + Gemini API key tuỳ chọn (`api_worker`, key chỉ lưu trong `data/config.json`). Worker sửa file thẳng: `--edit`.
-Chỉ dùng trong gói: cố định trong code (`PLAN_ONLY_ENV` xoá biến API key, `usage_block`), không công tắc; ngoại lệ duy nhất: Gemini API key.
+(`free_setup`, `FREE_RULES`). Worker sửa file thẳng: `--edit`.
+Chỉ dùng trong gói: cố định trong code (`PLAN_ONLY_ENV` xoá biến API key, `usage_block`), không công tắc, không ngoại lệ.
 Code mode (`kind=code`, `CODE_MD`, `code_checkpoint`/`code_restore`, cài phần mềm thiếu: `install_request.json` → `run_install`).
 Learning: task xong → `lessons.json` → `learn_queue` (lọc dữ liệu riêng: `scrub`) → Google Form (`src/learn_form.json`);
 tác vụ hẹn giờ Chủ nhật làm theo `learning/WEEKLY.md`, gộp vào `src/learnings.md` (mục "Đang áp dụng" nhúng vào app khi build).
@@ -24,11 +26,11 @@ Backend chia module theo trách nhiệm, chỉ Python stdlib (tuỳ chọn pillo
 tên (không import chéo): khi phát triển `app.py` nạp lần lượt theo `assemble.PARTS`; khi build `assemble()` ghép thành 1 file
 `dist/app.py` (cơ chế tự cập nhật/bộ cài vẫn dựa trên 1 file). Thêm module mới: ghi vào `PARTS` đúng thứ tự (tên dùng ngay lúc nạp
 — hằng số, lớp cha — phải có ở module trước). `tests/` kiểm tra thứ tự + mỗi tên chỉ định nghĩa 1 lần.
-- `app.py` — điểm vào: nạp module, phân lệnh (serve / `worker codex|gemini` / `wait` / `check` / `judge`). `assemble.py` — thứ tự ghép.
+- `app.py` — điểm vào: nạp module, phân lệnh (serve / `worker codex` / `outdir` / `wait` / `check` / `judge`). `assemble.py` — thứ tự ghép.
 - `core/`: `config` (CFG, đường dẫn, máy), `procs` (tiến trình, debug log), `store` (JSON, task.json), `tasks` (vòng đời task, `act`,
   dọn nháp), `router` (lễ tân hỏi đáp/việc nhỏ/đầy đủ), `prompts` (`write_claude_md`, `CODE_MD`, `build_prompt`), `models`
-  (`MODEL_PLAN`, `pick_model`), `usage` (hạn mức, `is_limit`, `usage_block`), `scheduler` (`sched_tick`, `start_run`, `watch`).
-- `providers/`: `accounts` (đăng nhập, trạng thái, `pick_pm`), `claude`, `codex`, `gemini` (agy + Gemini API key).
+  (`MODEL_PLAN`, `pick_model`), `usage` (hạn mức, `is_limit`, `usage_block`), `policy` (provider policy), `scheduler` (`sched_tick`, `start_run`, `watch`).
+- `providers/`: `accounts` (đăng nhập, trạng thái, `pick_pm`), `claude`, `codex`.
 - `workers/`: `worker` (`cmd_worker`, `cmd_wait`; worker do Claude chọn, lỗi/hết lượt thì status báo lại — app không tự
   chọn/chuyển worker), `check`, `judge` (Opus 5.5 low `JUDGE_MODEL`, ảnh mẫu `judge_refs`).
 - `features/`: `brain` (dự án, template), `codemode`, `updater` (`fetch_update`, `apply_update`, `boot`), `diagnostics`
@@ -51,7 +53,7 @@ cd src
 AIO_HOME=/tmp/h AIO_PORT=8827 AIO_NO_BROWSER=1 python app.py      # mở http://127.0.0.1:8827/
 ```
 Test (bắt buộc trước khi phát hành): `python -m unittest discover -s src/tests`. JS trong `web/ui.html`: tách thẻ <script> rồi `node --check`.
-Có thể giả lập claude/codex/agy bằng script giả đặt trước trong PATH (biến `FAKE_STATE` được app hỗ trợ).
+Có thể giả lập claude/codex bằng script giả đặt trước trong PATH (biến `FAKE_STATE` được app hỗ trợ).
 
 ## Phát hành
 ```

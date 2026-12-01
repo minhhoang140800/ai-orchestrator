@@ -40,12 +40,7 @@ set "PATH=%PATH%;%USERPROFILE%\.local\bin;%APPDATA%\npm;%LOCALAPPDATA%\agy\bin"
 echo Dang xuat cac AI do Maestro cai...
 if defined GO_CLAUDE where claude >nul 2>&1 && call claude auth logout >nul 2>&1
 if defined GO_CODEX where codex >nul 2>&1 && call codex logout >nul 2>&1
-if defined GO_AGY (
-  cmdkey /delete:gemini:antigravity >nul 2>&1
-  cmdkey /delete:LegacyGeneric:target=gemini:antigravity >nul 2>&1
-  if exist "%USERPROFILE%\.gemini\antigravity-cli" rd /s /q "%USERPROFILE%\.gemini\antigravity-cli"
-  del /q "%USERPROFILE%\.gemini\google_accounts.json" "%USERPROFILE%\.gemini\oauth_creds.json" >nul 2>&1
-)
+rem v15: khong xoa thong tin dang nhap cua ung dung khac (Antigravity); chi go phan mem do Maestro cai (ben duoi)
 
 echo Go shortcut va tu chay khi bat may...
 for %%L in ("Maestro.lnk" "AI Orchestrator.lnk") do (
