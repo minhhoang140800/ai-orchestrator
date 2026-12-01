@@ -1661,5 +1661,62 @@ class V154(unittest.TestCase):
         self.assertNotIn("--screenshot=<file.png>", md)
 
 
+class Parallel(unittest.TestCase):
+    """v15.5: chia việc độc lập chạy song song, giao xong làm tiếp rồi mới chờ, wait --any xử lý từng việc xong sớm."""
+
+    def _dirs(self, *sts):
+        d = Path(tempfile.mkdtemp())
+        out = []
+        for i, s in enumerate(sts):
+            v = d / f"S{i + 1}" / "v1"
+            v.mkdir(parents=True)
+            NS["wjson"](v / "status.json", {"status": s, "worker": "codex"})
+            out.append(v)
+        return out
+
+    def _wait(self, *argv):
+        import contextlib
+        buf = io.StringIO()
+        t0 = time.time()
+        with contextlib.redirect_stdout(buf), self.assertRaises(SystemExit) as cm:
+            NS["cmd_wait"]([str(x) for x in argv])
+        return cm.exception.code, json.loads(buf.getvalue().strip().splitlines()[-1]), time.time() - t0
+
+    def test_wait_any_returns_on_first_done(self):
+        a, b = self._dirs("running", "running")
+        threading.Timer(1, lambda: NS["wjson"](b / "status.json", {"status": "completed", "worker": "codex"})).start()
+        code, res, dt = self._wait("--any", a.parent, b.parent, 20)
+        self.assertEqual(code, 0)
+        self.assertLess(dt, 10)                                                 # không đợi S1 (vẫn chạy)
+        st = {Path(x["dir"]).parent.name: x["status"] for x in res}
+        self.assertEqual(st, {"S1": "running", "S2": "completed"})
+
+    def test_wait_any_failed_and_all(self):
+        a, b = self._dirs("running", "running")
+        threading.Timer(1, lambda: NS["wjson"](b / "status.json", {"status": "failed", "error": "x"})).start()
+        self.assertEqual(self._wait("--any", a, b, 20)[0], 1)                   # việc xong bị lỗi -> mã lỗi
+        a, b = self._dirs("completed", "running")
+        code, res, dt = self._wait(a, b, 4)                                     # không --any: chờ hết, hết giờ -> mã lỗi
+        self.assertEqual(code, 1)
+        self.assertGreaterEqual(dt, 3.5)
+        a, b = self._dirs("completed", "completed")
+        self.assertEqual(self._wait("--any", a, b, 20)[0], 0)                   # đã xong hết: trả về ngay
+
+    def test_prompt_parallel_rules(self):
+        old_on, old_free = NS["workers_on"], NS["free_setup"]
+        NS["workers_on"], NS["free_setup"] = (lambda t: ["codex"]), (lambda: False)
+        try:
+            t = {"id": "PL1", "text": "x", "mode": "balanced", "folder": "04 - Song song"}
+            NS["write_claude_md"](t)
+            md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        finally:
+            NS["workers_on"], NS["free_setup"] = old_on, old_free
+        self.assertIn("research 5 network = 5 việc", md)
+        self.assertNotIn("việc nhẹ thì gộp, không chia vụn", md)
+        self.assertIn("giao xong KHÔNG chờ ngay", md)
+        self.assertIn("wait --any", md)
+        self.assertIn("research, viết nội dung: KHÔNG dùng", md)
+
+
 if __name__ == "__main__":
     unittest.main()

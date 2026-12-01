@@ -132,7 +132,8 @@ def workers_md(t, py, app, on):
         return "- Số worker: 1 worker một lúc (app tự giới hạn)."
     return (f"- Số worker song song: bạn tự quyết theo số việc độc lập, độ nặng (vẽ ảnh, file lớn, research dài = nặng), hạn mức còn lại\n"
             f"  và giờ reset của bên sẽ làm (app gửi kèm tin nhắn mỗi lượt; xem lại: \"{py}\" \"{app}\" quota). Trần {MAX_PER_TASK}/task, app tự\n"
-            f"  xếp hàng. Lô cùng phong cách: làm 1 mẫu, đạt rồi mới chạy song song; việc nhẹ thì gộp, không chia vụn.")
+            f"  xếp hàng. Lô cùng phong cách: làm 1 mẫu, đạt rồi mới chạy song song. Việc lớn nhiều phần KHÔNG phụ thuộc nhau (nhiều\n"
+            f"  network/nguồn research, màn hình, file): mỗi phần 1 việc --bg cùng lúc (research 5 network = 5 việc); việc nhẹ/cần thống nhất thì gộp.")
 
 
 def write_rules(t, pm):
@@ -219,8 +220,9 @@ khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) 
 Đề bài: tasks/<ID>.md (worker KHÔNG thấy cuộc trò chuyện). Dòng đầu = việc cần làm, ngắn (vd: Tạo ảnh screenshot1_fix.png; app hiện "ChatGPT: Đang tạo ảnh..."), rồi 4 phần: Mục tiêu / Bối cảnh (thông tin,
 file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điều không được làm) / Xong khi (điều kiện kiểm được). Rồi chạy:
   "{py}" "{app}" worker codex  --task tasks/S1.md --out work/S1 [--group <nhóm>] [--edit <thư mục>] [--drive] [--bg]
-  --hard: việc khó; --edit: sửa thẳng file trong thư mục đó (app tự sao lưu); --drive: GPT sửa
-  file Google qua kết nối Drive; --bg: giao cả lô rồi chờ MỘT lần: "{py}" "{app}" wait work/S1 work/S2
+  --hard: lỗi/thiết kế code khó (research, viết nội dung: KHÔNG dùng, chậm hơn); --edit: sửa thẳng file trong thư mục đó (app tự sao lưu);
+  --drive: GPT sửa file Google qua Drive; --bg: giao xong KHÔNG chờ ngay, tự làm trước phần không cần kết quả worker (đọc code, dựng khung,
+  viết test) rồi mới chờ: "{py}" "{app}" wait work/S1 work/S2 (chờ hết) / wait --any ... (thêm 1 việc xong là trả về: xử lý nó, wait --any tiếp việc còn chạy).
 - Kết quả: work/<ID>/vN/status.json (export_dir, files). Sửa: giao lại cùng --out. Model và thời gian chờ: app tự lo.
 - Worker lỗi: app không tự chuyển worker; bạn quyết giao bên kia hay tự làm. Hết lượt: chuyển bên kia, hoặc ghi
   tasks/resume_at.txt (dòng 1: giờ HH:MM; các dòng sau: việc làm tiếp) rồi kết thúc lượt, app tự gọi lại đúng giờ.

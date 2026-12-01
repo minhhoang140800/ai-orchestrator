@@ -459,11 +459,13 @@ def wait_status(v, limit=1200):
 
 
 def cmd_wait(argv):
-    """wait <thư mục> [thư mục ...] [giây]: chờ (cả lô) worker đang chạy xong rồi in kết quả từng cái."""
+    """wait [--any] <thư mục> [thư mục ...] [giây]: chờ (cả lô) worker đang chạy xong rồi in kết quả từng cái.
+    --any: trả về ngay khi có thêm ít nhất 1 việc (đang chạy lúc gọi) xong — Claude xử lý việc đó trong lúc các việc khác chạy tiếp."""
     limit = next((int(x) for x in argv if x.isdigit()), 3000 if Path("tasks/criteria.md").is_file() else 1500)   # có tự chấm/sửa: chờ lâu hơn
+    any_ = "--any" in argv
     dirs = []
     for x in argv:
-        if x.isdigit():
+        if x.isdigit() or x == "--any":
             continue
         p = Path(x).resolve()
         if not (p / "status.json").exists():
@@ -472,13 +474,17 @@ def cmd_wait(argv):
         dirs.append(p)
     if len(dirs) == 1:
         wait_status(dirs[0], limit)
-    t0, out = time.time(), {}
+    run_ = lambda x: x.get("status") in (None, "running")
+    t0, out, first = time.time(), {}, None
     while time.time() - t0 < limit:
         out = {str(p): rjson(p / "status.json", {}) or {} for p in dirs}
-        if all(x.get("status") not in (None, "running") for x in out.values()):
+        if first is None:
+            first = {k for k, x in out.items() if run_(x)}     # việc đang chạy lúc gọi (--any chờ 1 trong số này xong)
+        if not any(run_(x) for x in out.values()) or (any_ and any(not run_(out[k]) for k in first)):
             break
         time.sleep(3)
     res = [{"dir": k, **{kk: vv for kk, vv in x.items() if kk in ("status", "worker", "model", "error", "files", "edited", "via", "seconds")}}
            for k, x in out.items()]
     print(json.dumps(res, ensure_ascii=False))
-    sys.exit(0 if all(x.get("status") == "completed" for x in res) else 1)
+    ok = [x for x in res if not run_(x)] if any_ else res          # --any: chỉ xét việc đã xong (việc còn chạy không tính lỗi)
+    sys.exit(0 if ok and all(x.get("status") == "completed" for x in ok) else 1)
