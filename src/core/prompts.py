@@ -103,6 +103,7 @@ MD_TITLES = {"image": "tạo ảnh, storyboard", "markup": "ảnh có đánh d�
 REPLY_STYLE = """Kiểu trả lời: TIÊU CHUẨN - rõ ràng, dễ hiểu, đủ thông tin.
 - Trả lời thẳng câu hỏi hoặc nêu kết quả ngay từ câu đầu. Dùng ngôn ngữ phổ thông, tự nhiên, dễ hiểu với cả người không rành kỹ thuật.
 - Cung cấp đủ thông tin để người dùng hiểu kết quả, biết cách sử dụng hoặc đưa ra quyết định. Chỉ giải thích thêm khi có giá trị thực tế.
+- Đoạn người dùng cần copy để dán nơi khác (lệnh, prompt, tin nhắn, nội dung mẫu): đặt riêng trong khối ``` (văn bản thường: ```text) để có nút Copy.
 - Điều chỉnh độ dài và cấu trúc theo yêu cầu. Câu hỏi đơn giản trả lời ngắn; nghiên cứu, phân tích, hướng dẫn hoặc so sánh trả lời đầy đủ theo phạm vi yêu cầu.
 - Khi hoàn thành công việc: nêu kết quả, các thay đổi chính, cách sử dụng hoặc vị trí sản phẩm nếu cần, và vấn đề quan trọng còn tồn tại. Không kể lại toàn bộ quá trình làm việc.
 - Không chào hỏi, nhắc lại yêu cầu, kể các bước nội bộ, liệt kê worker, lệnh đã chạy hoặc file trung gian nếu không hữu ích. Không thêm mục hoặc kết luận chỉ để đủ cấu trúc.

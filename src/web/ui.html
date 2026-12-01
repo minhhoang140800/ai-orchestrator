@@ -350,7 +350,13 @@ aside{padding:0 12px;background:var(--side)}
 .claude .txt ul,.claude .txt ol{padding-left:22px;margin:0 0 14px}.claude .txt li{margin:0 0 6px}
 .claude .txt code{font:0.9em var(--mono);background:#F3F3F3;border-radius:5px;padding:1px 5px;overflow-wrap:anywhere}
 .claude .txt pre{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow-x:auto;font:13px/1.55 var(--mono)}
-.claude .txt pre code{background:none;padding:0}
+.claude .txt pre code{background:none;padding:0;border:0;border-radius:0;font:inherit;overflow-wrap:normal}
+.claude .txt .cblk{position:relative;margin:10px 0}.claude .txt .cblk pre{margin:0;padding-right:44px}
+.claude .txt .cblk .cpy{position:absolute;top:7px;right:7px;width:28px;height:28px;padding:0;display:grid;place-items:center;background:var(--soft);border:0;border-radius:6px;color:var(--mute);cursor:pointer}
+.claude .txt .cblk.plain .cpy{background:#fff}
+.claude .txt .cblk .cpy:hover{background:var(--line);color:inherit}.claude .txt .cblk .cpy svg{width:15px;height:15px}
+.claude .txt .cblk .clang{position:absolute;top:-9px;left:12px;font:11px var(--mono);color:var(--mute);background:#fff;padding:0 4px}
+.claude .txt .cblk.plain pre{white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:14px;line-height:1.65;background:transparent;border-radius:12px;padding:14px 48px 14px 16px}
 .claude .txt table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%;margin:0 0 14px;font-size:14px}
 .claude .txt th,.claude .txt td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}.claude .txt th{background:var(--soft);font-weight:600}
 .claude .txt a{color:var(--ink);text-underline-offset:2px;overflow-wrap:anywhere}
@@ -1586,7 +1592,9 @@ document.addEventListener("drop", (e) => {
 });
 function mdInline(l) { return l.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>"); }
 function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (•/1.), bảng, khối code; "## Chi tiết" -> khối thu gọn
-  const out = []; let tb = null, code = null, det = false;
+  const out = []; let tb = null, code = null, lang = "", det = false;
+  const cblk = () => { const plain = !lang || /^(text|txt|plain|prompt|writing|md|markdown)$/i.test(lang);   // văn bản để copy: xuống dòng tự nhiên
+    out.push(`<div class="cblk${plain ? " plain" : ""}">${lang && !plain ? `<span class="clang">${lang}</span>` : ""}<button class="cpy" data-cpy="1" title="Copy" aria-label="Copy">${lu("copy")}</button><pre><code>${code.join("\n")}</code></pre></div>`); code = null; };
   const st = [];        // danh sách đang mở (lồng nhau): {k: "ul"|"ol", ind: số dấu cách đầu dòng}; mục cuối của mỗi cấp còn mở <li>
   const endList = (ind = -1) => { while (st.length && st[st.length - 1].ind > ind) out.push(`</li></${st.pop().k}>`); };
   const item = (k, ind, n, body) => {
@@ -1600,7 +1608,7 @@ function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (�
   const flushT = () => { if (!tb) return; const rows = tb.filter((r) => !/^\|?\s*:?-{2,}/.test(r)).map((r) => r.replace(/^\||\|$/g, "").split("|").map((c) => mdInline(c.trim())));
     out.push(`<div class="mdt"><table>${rows.map((r, i) => `<tr>${r.map((c) => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</table></div>`); tb = null; };
   for (const raw of esc(s).split("\n")) {
-    if (/^\s*```/.test(raw)) { if (code) { out.push(`<pre><code>${code.join("\n")}</code></pre>`); code = null; } else { endList(); flushT(); code = []; } continue; }
+    if (/^\s*```/.test(raw)) { if (code) cblk(); else { endList(); flushT(); code = []; lang = (raw.match(/```\s*([\w+#.-]*)/) || [])[1] || ""; } continue; }
     if (code) { code.push(raw); continue; }
     if (/^\s*\|.*\|\s*$/.test(raw)) { endList(); (tb = tb || []).push(raw.trim()); continue; }
     flushT();
@@ -1619,7 +1627,7 @@ function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (�
     endList();
     out.push(h ? `<h${h[1].length <= 2 ? 2 : 3}>${h[2]}</h${h[1].length <= 2 ? 2 : 3}>` : l.trim() ? `<p>${l}</p>` : "");
   }
-  if (code) out.push(`<pre><code>${code.join("\n")}</code></pre>`);
+  if (code) cblk();
   flushT(); endList();
   if (det) out.push("</details>");
   return out.join("");
@@ -2412,6 +2420,12 @@ $("btnSet").onclick = () => openSettings();
 function sbSet(hide) { document.querySelector(".app").classList.toggle("nosb", hide); if (MOBILE.matches) document.activeElement?.blur?.(); if (!MOBILE.matches) lsSet("sb", hide ? "0" : ""); if (T && $("taskComp")) { lastSnap = ""; renderTask(); } else if ($("homeComp")) renderHome(); }
 $("sbHide").onclick = () => sbSet(true);
 document.addEventListener("click", (e) => { if (e.target.closest("#sbShow")) sbSet(false); });
+document.addEventListener("click", async (e) => {      // nút Copy của khối code / khối văn bản trong câu trả lời
+  const b = e.target.closest("[data-cpy]"); if (!b) return;
+  const t = b.parentElement.querySelector("pre")?.innerText || "";
+  try { await navigator.clipboard.writeText(t); } catch { const a = document.createElement("textarea"); a.value = t; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); }
+  b.innerHTML = lu("check"); setTimeout(() => (b.innerHTML = lu("copy")), 1200);
+});
 const SBSHOW = `<button class="ghost icon sbshow" id="sbShow" title="Mở thanh bên" aria-label="Mở thanh bên">${lu("panel-left")}</button>`;
 if (lsGet("sb") === "0") document.querySelector(".app").classList.add("nosb");
 const MOBILE = matchMedia("(max-width:760px)");      // điện thoại: thanh bên mặc định đóng, chọn xong tự đóng, chạm ra ngoài để đóng

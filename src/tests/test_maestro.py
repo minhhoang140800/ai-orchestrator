@@ -1426,5 +1426,17 @@ class V151(unittest.TestCase):
             self.assertNotIn(s, ui)
 
 
+class V152(unittest.TestCase):
+    """15.2: khối code / khối văn bản (```text) trong câu trả lời có nút Copy; Claude được dặn đặt đoạn cần copy vào khối đó."""
+    def test_copy_blocks(self):
+        ui = (Path(__file__).resolve().parent.parent / "web" / "ui.html").read_text(encoding="utf-8")
+        self.assertIn('data-cpy="1"', ui)
+        self.assertIn('closest("[data-cpy]")', ui)
+        self.assertIn(".cblk.plain pre{white-space:pre-wrap", ui)
+        t = {"id": "CP1", "text": "x", "mode": "balanced", "folder": "01 - Copy"}
+        NS["write_claude_md"](t)
+        self.assertIn("để có nút Copy", (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()
