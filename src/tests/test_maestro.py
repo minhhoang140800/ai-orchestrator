@@ -44,6 +44,7 @@ def load():
 
 
 NS = load()
+NS["codex_usage_live"] = lambda *a, **k: None      # test không gọi Codex thật
 
 
 def module_level_loads(tree):
@@ -1436,6 +1437,155 @@ class V152(unittest.TestCase):
         t = {"id": "CP1", "text": "x", "mode": "balanced", "folder": "01 - Copy"}
         NS["write_claude_md"](t)
         self.assertIn("để có nút Copy", (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8"))
+
+
+class V153(unittest.TestCase):
+    """15.3: chọn model / AI trong tin nhắn (app đọc bằng mã); cân đối việc theo hạn mức ChatGPT; hạn mức ChatGPT hỏi trực tiếp Codex."""
+    def test_parse_prefs(self):
+        pp = NS["parse_prefs"]
+        cases = [
+            ("hạ model", {"claude": "down", "scope": "turn"}),
+            ("dùng Sonnet cho việc này", {"claude": "sonnet", "scope": "turn"}),
+            ("từ giờ dùng opus", {"claude": "opus", "scope": "task"}),
+            ("nâng model GPT lên", {"gpt": "up", "scope": "turn"}),
+            ("GPT model cao nhất nhé", {"gpt": "top", "scope": "turn"}),
+            ("hạ model chatgpt cho cả task", {"gpt": "down", "scope": "task"}),
+            ("để GPT làm đi", {"who": "gpt", "scope": "turn"}),
+            ("giao GPT phần giao diện cài đặt", {"who": "gpt", "gpt_part": "giao diện cài đặt", "scope": "turn"}),
+            ("để Claude tự làm, không giao GPT", {"who": "claude", "scope": "turn"}),
+            ("suy nghĩ kỹ hơn", {"claude_eff": "up", "scope": "turn"}),
+            ("quay về mặc định", {"reset": True, "scope": "turn"}),
+        ]
+        for text, want in cases:
+            self.assertEqual(pp(text), want, text)
+        for text in ("so sánh Sonnet và Opus", "có nên dùng Sonnet không?", "GPT với Claude khác gì nhau",
+                     "sửa lỗi nút copy trong app", "viết prompt cho ChatGPT", "model GPT đang dùng là gì?"):
+            self.assertEqual(pp(text), {}, text)
+
+    def test_scope_turn_and_task(self):
+        t = {"id": "PR1"}
+        self.assertEqual(NS["turn_prefs"](t, "hạ model")["claude"], "down")
+        self.assertNotIn("prefs", t)                                          # chỉ lượt này
+        self.assertEqual(NS["turn_prefs"](t, "sửa tiếp"), {})                   # lượt sau: về mặc định
+        NS["turn_prefs"](t, "từ giờ dùng sonnet")
+        self.assertEqual(NS["turn_prefs"](t, "sửa tiếp")["claude"], "sonnet")  # giữ cho cả task
+        self.assertEqual(NS["turn_prefs"](t, "dùng opus")["claude"], "opus")   # tin nhắn này ưu tiên, chỉ lượt này
+        self.assertEqual(NS["turn_prefs"](t, "sửa tiếp")["claude"], "sonnet")
+        self.assertEqual(NS["turn_prefs"](t, "model mặc định"), {})
+        self.assertNotIn("prefs", t)
+
+    def test_apply_models(self):
+        ac = NS["apply_claude_pref"]
+        self.assertEqual(ac({"claude": "down"}, "opus", "medium"), ("sonnet", "medium"))
+        self.assertEqual(ac({"claude": "up"}, "opus", "medium"), ("opus", "high"))      # đã ở Opus: tăng mức suy nghĩ
+        self.assertEqual(ac({"claude": "haiku"}, "opus", "medium"), ("haiku", "medium"))
+        self.assertEqual(ac({"claude_eff": "down"}, "opus", "medium"), ("opus", "low"))
+        gp = NS["gpt_pick"]
+        mods = ["gpt-6.2-sol", "gpt-6-sol", "gpt-6-luna"]
+        self.assertEqual(gp(mods, "medium", "up"), (mods, "high"))
+        self.assertEqual(gp(mods, "medium", "top"), (mods, "xhigh"))
+        self.assertEqual(gp(mods, "medium", "down"), (mods[1:], "low"))
+        self.assertEqual(gp(mods, "medium", "low"), (mods[-1:], "low"))
+        self.assertEqual(gp(mods, "medium", ""), (mods, "medium"))
+
+    def _worker(self, env):
+        proj = Path(tempfile.mkdtemp()) / "01 - P" / ".work"
+        (proj / "tasks").mkdir(parents=True)
+        (proj / "tasks" / "S1.md").write_text("Viết\nViết 1 đoạn", encoding="utf-8")
+        seen = []
+
+        def fake_run(cmd, cwd, timeout, env=None):
+            seen.append(cmd)
+            return 0, "", "", False
+        keys = ("run_limited", "find_bin", "usage_block", "worker_slot")
+        old = {k: NS[k] for k in keys}
+        NS.update(run_limited=fake_run, find_bin=lambda *a: "codex", usage_block=lambda *a, **k: 0, worker_slot=lambda: None)
+        env_old = {k: os.environ.get(k) for k in ("AIO_WCHILD", "AIO_WATCH", "AIO_GPT_PICK", "AIO_NO_WORKER")}
+        os.environ.update(AIO_WCHILD="1", AIO_WATCH="0", **env)
+        cwd = os.getcwd()
+        os.chdir(proj)
+        try:
+            import contextlib
+            with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                NS["cmd_worker"](["codex", "--task", "tasks/S1.md", "--out", "work/S1"])
+        finally:
+            os.chdir(cwd)
+            NS.update(old)
+            for k, x in env_old.items():
+                os.environ.pop(k, None) if x is None else os.environ.__setitem__(k, x)
+        return seen, json.loads((proj / "work" / "S1" / "v1" / "status.json").read_text(encoding="utf-8"))
+
+    def test_worker_follows_prefs(self):
+        seen, _ = self._worker({"AIO_GPT_PICK": "top"})
+        self.assertIn('model_reasoning_effort="xhigh"', " ".join(seen[0]))   # ChatGPT model cao nhất -> worker nhận
+        seen, st = self._worker({"AIO_NO_WORKER": "1"})
+        self.assertEqual(seen, [])                                           # "Claude tự làm": không gọi ChatGPT
+        self.assertIn("Claude tự làm", st["error"])
+
+    def test_balance_and_turn_check(self):
+        f = Path(NS["USAGE_F"])
+        bak = f.read_bytes() if f.exists() else None
+        old = {k: NS[k] for k in ("workers_on", "subtasks")}
+        try:
+            now_ = int(time.time())
+            NS["wjson"](f, {"codex": {"known": True, "at": now_, "five_hour": {"left": 90}, "week": {"left": 70}},
+                            "codex_live": {"known": True, "at": now_}})
+            t = {"id": "BL1", "pm": "claude", "_prefs": {}}
+            self.assertIn("ChatGPT đang dư", NS["balance_md"](t))
+            NS["wjson"](f, {"codex": {"known": True, "at": now_ - 5 * 3600, "five_hour": {"left": 90}, "week": {"left": 70}},
+                            "codex_live": {"known": True, "at": now_}})
+            self.assertNotIn("ChatGPT đang dư", NS["balance_md"](t))           # số liệu cũ: không dựa vào
+            NS["wjson"](f, {"codex": {"known": True, "at": now_, "five_hour": {"left": 10}, "week": {"left": 70}},
+                            "codex_live": {"known": True, "at": now_}})
+            self.assertIn("ChatGPT sắp hết", NS["balance_md"](t))
+            # người dùng yêu cầu giao GPT mà Claude không giao -> cảnh báo trong thẻ
+            NS.update(workers_on=lambda t: ["codex"], subtasks=lambda t: [])
+            w = {"started_ts": time.time() - 60, "ended_ts": time.time()}
+            t2 = {"id": "BL2", "pm": "claude", "_prefs": {"who": "gpt", "gpt_part": "UI"}}
+            NS["turn_check"](t2, w)
+            self.assertIn("Chưa giao ChatGPT", w["warn"])
+            self.assertIn("BẮT BUỘC giao codex phần: UI", NS["prefs_md"](t2, ["codex"]))
+            # lượt dài, ChatGPT dư, không giao -> lượt sau bắt buộc giao
+            NS["wjson"](f, {"codex": {"known": True, "at": now_, "five_hour": {"left": 90}, "week": {"left": 70}},
+                            "codex_live": {"known": True, "at": now_}})
+            t3 = {"id": "BL3", "pm": "claude", "_prefs": {}}
+            NS["turn_check"](t3, {"started_ts": time.time() - 1200, "ended_ts": time.time()})
+            self.assertTrue(t3.get("_owe_gpt"))
+            self.assertIn("BẮT BUỘC lượt này giao", NS["balance_md"](t3))
+        finally:
+            NS.update(old)
+            if bak is None:
+                f.unlink(missing_ok=True)
+            else:
+                f.write_bytes(bak)
+
+    def test_live_usage_every_4h(self):
+        f = Path(NS["USAGE_F"])
+        bak = f.read_bytes() if f.exists() else None
+        calls = []
+        old = {k: NS[k] for k in ("codex_usage_live", "codex_usage")}
+        NS["codex_usage"] = lambda: {"known": True, "at": 100, "week": {"left": 56}}
+        NS["codex_usage_live"] = lambda *a, **k: calls.append(1) or {"known": True, "at": int(time.time()), "live": True, "week": {"left": 37}}
+        try:
+            f.unlink(missing_ok=True)
+            self.assertEqual(NS["usage_refresh"](force=True)["codex"]["week"]["left"], 37)   # chưa có số trực tiếp: hỏi luôn
+            NS["usage_refresh"](force=True)
+            self.assertEqual(len(calls), 1)                                   # chưa quá 4 giờ: không hỏi lại
+            NS["usage_state"](force=True)
+            self.assertEqual(len(calls), 2)                                   # bấm làm mới: hỏi lại
+        finally:
+            NS.update(old)
+            if bak is None:
+                f.unlink(missing_ok=True)
+            else:
+                f.write_bytes(bak)
+
+    def test_code_rule_delegates(self):
+        t = {"id": "CR1", "text": "x", "mode": "code", "kind": "code", "folder": "01 - C", "pdir": tempfile.mkdtemp()}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertNotIn("chỉ khi có lợi rõ", md)
+        self.assertIn("soát diff", md)
 
 
 if __name__ == "__main__":

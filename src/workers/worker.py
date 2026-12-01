@@ -344,7 +344,8 @@ def cmd_worker(argv):
     if edit and not bad_edit:
         st["edit_dir"] = str(edit)
         st["backup"] = backup_dir(edit, v / "_backup")
-    pol = policy_check(a.worker)                    # provider policy: AI bị tắt / hãng đã báo khoá -> không gọi
+    pol = policy_check(a.worker) or ("Người dùng yêu cầu Claude tự làm lượt này (không giao ChatGPT)"
+                                      if os.environ.get("AIO_NO_WORKER") else "")   # provider policy / yêu cầu người dùng -> không gọi
     ub = 0 if pol else usage_block(a.worker, fresh=True)
     if bad_edit:
         st.update(status="failed", error=bad_edit)
@@ -374,6 +375,7 @@ def cmd_worker(argv):
         cmd = [exe, "exec", "--skip-git-repo-check", *CODEX_SANDBOX, "-C", str(edit or v),
                "--output-last-message", str(v / "result.md")]
         mods, eff = pick_model("codex", os.environ.get("AIO_MODE", "balanced"), os.environ.get("AIO_HARD") == "1")
+        mods, eff = gpt_pick(mods, eff, os.environ.get("AIO_GPT_PICK", ""))   # người dùng nâng/hạ model ChatGPT
         mods = [a.model] if a.model else list(mods)
         base_cmd = cmd + ["-c", f'model_reasoning_effort="{eff}"'] + (DRIVE_APPROVE if a.drive else [])
         cands = [base_cmd + ["-m", m_, prompt] for m_ in mods] + [base_cmd + [prompt]]   # model không dùng được -> thử model kế, cuối cùng mặc định

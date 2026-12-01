@@ -10,7 +10,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent
 PARTS = [
     "core/config.py", "core/procs.py", "core/store.py", "core/tasks.py", "core/router.py", "core/prompts.py",
-    "core/models.py", "core/usage.py", "core/policy.py", "core/scheduler.py",
+    "core/models.py", "core/usage.py", "core/policy.py", "core/prefs.py", "core/scheduler.py",
     "providers/accounts.py", "providers/claude.py", "providers/codex.py",
     "workers/worker.py", "workers/check.py", "workers/judge.py",
     "features/brain.py", "features/codemode.py", "features/updater.py", "features/diagnostics.py", "features/system.py", "features/memory.py",

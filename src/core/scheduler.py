@@ -253,6 +253,14 @@ def start_run(t):
     cm, ce = pick_model(pm, "code" if code else t.get("mode", "balanced"), hard)   # Pro + bước quá khó: mức cao nhất
     if pm == "claude" and not hard and ask_effort(t, nxt):
         ce = ask_effort(t, nxt)                # câu hỏi nhanh: Opus mức low (nhanh, ngắn, đỡ hạn mức); hỏi "tại sao"... giữ mức chế độ
+    # người dùng chọn model / AI trong tin nhắn (app tự đọc, v15.3): mặc định chỉ lượt này, "từ giờ/cả task" thì giữ cho cả task
+    utext = nxt.get("text") or (t.get("text", "") if nxt.get("kind") in ("start", None) else "")
+    pr = turn_prefs(t, utext if nxt.get("kind") in ("start", "followup", "answer", None) else "")
+    if pm == "claude":
+        cm, ce = apply_claude_pref(pr, cm, ce)
+    elif pr.get("gpt"):
+        ce = gpt_pick([], ce, pr["gpt"])[1]
+    t["_prefs"] = pr
     if code:
         code_checkpoint(t)                      # điểm khôi phục trước khi sửa code (nút Khôi phục)
     t["_effort"], t["_hard"] = ce, hard
@@ -279,7 +287,8 @@ def start_run(t):
             args += ["--add-dir", f]
     t.pop("md_changed", None)                   # đã nhắc trong prompt của lượt này
     t.update(status="running", started=now(), _pause=False, _cancel=False, _quit=False, _redirect=None)
-    t["wi"] = tmsg(t, "work", "", status="running", started=now(), started_ts=time.time(), steps=[])
+    t["wi"] = tmsg(t, "work", "", status="running", started=now(), started_ts=time.time(), steps=[],
+                   prefs=prefs_label(pr, cm, ce, bool(t.get("prefs"))) if pm == "claude" else prefs_label({k: v for k, v in pr.items() if k == "gpt"}, cm, ce, bool(t.get("prefs"))))
     threading.Thread(target=usage_turn, args=(t, work(t), "u0"), daemon=True).start()   # đo mức dùng trước lượt (chạy nền)
     tsave(t)
     try:
@@ -289,6 +298,8 @@ def start_run(t):
                                          AIO_HARD="1" if t.pop("_hard", False) else "",
                                          AIO_WATCH="1" if judge_on(t) else "0",     # worker biết Giám sát bật/tắt (tắt: không gắn tiêu chí)
                                          AIO_SOLO="1" if (LOW_SPEC or norm_mode(t.get("mode")) == "eco" or free_setup()) else "",   # 1 worker một lúc (ép bằng mã)
+                                         AIO_GPT_PICK=str(pr.get("gpt") or ""),            # người dùng nâng/hạ model ChatGPT (worker đọc)
+                                         AIO_NO_WORKER="1" if pr.get("who") == "claude" else "",   # "Claude tự làm": chặn giao worker
                                          CLAUDE_CODE_EFFORT_LEVEL=t.pop("_effort", "medium") or "medium"),
                                 creationflags=NO_WINDOW | BELOW_NORMAL)
     except Exception as e:
@@ -577,6 +588,7 @@ def watch(t, p, nxt):
                 rt = strip_ask(rt)               # với question.md (trước đây bị lặp 2 lần và mất nút bấm)
                 qt = (rt + "\n\n" + qt) if rt else qt
             fs, fd = new_files(t, since, qt)
+            turn_check(t, work(t))
             tmsg(t, "claude", qt, kind="question", q=q_only, files=fs, dir=fd, odir=product_dir(t, fs, fd))
         elif rc0 == 0 and result and not result.get("is_error"):
             end_work(t, "done")
@@ -586,6 +598,7 @@ def watch(t, p, nxt):
             fs, fd = new_files(t, since, rt)
             # câu hỏi cuối câu trả lời (không qua question.md): chỉ là chữ - KHÔNG chuyển "Chờ bạn trả lời", không thông báo,
             # không nút bấm. Nút A/B chỉ dành cho câu hỏi ngắt giữa chừng (question.md).
+            turn_check(t, work(t))
             tmsg(t, "claude", rt, files=fs, dir=fd, odir=product_dir(t, fs, fd))
             if asks_user(rt):                  # hỏi cuối câu: giữ nháp (người dùng có thể bảo làm tiếp); bộ nhớ: theo lượt
                 threading.Thread(target=mem_maybe, args=(t,), daemon=True).start()

@@ -6,8 +6,7 @@ def usage_loop():
     while True:
         time.sleep(120)
         try:
-            if any(t["status"] in ("running", "queued") for t in list(TASKS.values())):
-                usage_refresh()
+            usage_refresh()          # đọc file trên máy (rẻ); hạn mức ChatGPT hỏi lại Codex 4 giờ/lần (codex_usage_live)
         except Exception as e:
             dlog(f"usage_loop: {e}")
 
@@ -117,7 +116,10 @@ def _find_key(o, key, depth=0):
 _usage_lock = threading.Lock()
 
 
-def usage_refresh(force=False, only=None):
+USAGE_STALE = 3 * 3600       # số liệu cũ hơn 3 giờ: hiện mờ "có thể đã thay đổi", không dùng để cân đối việc
+
+
+def usage_refresh(force=False, only=None, live=False):
     """Đọc lại mức dùng ChatGPT (Codex tự ghi trong file phiên trên máy) -> data/usage.json (worker đọc chung).
     Claude: v15 bỏ hẳn (trước đây đọc token đăng nhập rồi hỏi máy chủ Anthropic - Anthropic không cho dùng token ngoài Claude Code);
     hạn mức Claude chỉ biết khi CLI báo hết lượt."""
@@ -132,6 +134,15 @@ def usage_refresh(force=False, only=None):
                     v = fn()
                 except Exception as e:
                     v = {"known": False, "note": str(e)[:120]}
+                lv = d.get("codex_live")
+                stale = not lv or time.time() - float(lv.get("at") or 0) > CODEX_LIVE_EVERY
+                if live or (stale and time.time() - float(d.get("codex_live_try") or 0) > 900):   # lỗi thì 15 phút sau mới thử lại
+                    d["codex_live_try"] = int(time.time())
+                    x = codex_usage_live()
+                    if x:
+                        lv = d["codex_live"] = x
+                if lv and (not v.get("known") or float(lv.get("at") or 0) >= float(v.get("at") or 0)):
+                    v = dict(lv)                                  # số mới nhất: hỏi trực tiếp hoặc file phiên, cái nào mới hơn
                 v["checked"] = int(time.time())
                 d[ai] = v
         try:
@@ -205,6 +216,8 @@ def quota_md(fresh=False):
     out = []
     for ai, name in (("codex", "ChatGPT"), ("claude", "Claude")):
         u, parts = d.get(ai) or {}, []
+        if u.get("known") and time.time() - float(u.get("at") or 0) > USAGE_STALE:
+            parts.append("số liệu lúc " + datetime.datetime.fromtimestamp(float(u["at"])).strftime("%d/%m %H:%M") + ", có thể đã cũ")
         if u.get("known"):
             for k, lab in (("five_hour", "5 giờ"), ("week", "tuần")):
                 w = u.get(k) or {}
@@ -242,7 +255,7 @@ def usage_counts():
 
 
 def usage_state(force=False):
-    d = usage_refresh(force=force)
+    d = usage_refresh(force=force, live=force)          # bấm làm mới: hỏi lại Codex số mới nhất
     lm = limits()
     return {"claude": {"known": False, "note": "Chỉ biết khi hết lượt",
                        **({"limit_until": lm["claude"]["until"]} if "claude" in lm else {})},

@@ -1958,7 +1958,8 @@ function bindComposer(onSend) {
     });
     renderAtts();
   });
-  curMode = normMode(c.id === "homeComp" ? localStorage.getItem("mode") : (T && T.mode));
+  curMode = normMode(c.id === "homeComp" ? "balanced" : (T && T.mode));   // task mới luôn bắt đầu ở Balanced (v15.3)
+  if (c.id === "homeComp") { localStorage.setItem("mode", "balanced"); lsSet("judge", "0"); }
   paintMode();
   if (c.id !== "homeComp" && T && T.kind === "code") $("modeBtn").parentElement.style.display = "none";   // task Code: không đổi chế độ
   if (c.id === "homeComp") paintKind();
@@ -2168,6 +2169,8 @@ function workBlock(m, i) {
     subs.forEach((s) => rows.push([`<span class="wic ${s.status === "completed" ? "done" : s.status}">${lu(s.status === "completed" ? "check" : ["failed", "rejected", "timeout"].includes(s.status) ? "x" : "check")}</span>`, subLine(s, who(s.worker, s.model), false), ""]));
     if (!rows.length) (m.steps || []).filter((s) => !TOOL_STEP.test(s)).slice(-4).forEach((s) => rows.push([`<span class="wic done">${lu("check")}</span>`, pmName(T) + ": " + s, ""]));
   }
+  if (m.prefs) rows.unshift([`<span class="wic done">${lu("zap")}</span>`, m.prefs, ""]);   // yêu cầu chọn model / AI app đã ghi nhận
+  if (m.warn) rows.push([`<span class="wic failed">${lu("x")}</span>`, m.warn, ""]);
   const body = open ? `<div class="wrows">${rows.map(([ic, txt, ag]) => `<div class="wrow">${ic}<span class="wl" title="${esc(txt)}">${esc(txt)}</span><span class="wa">${esc(ag)}</span></div>`).join("")}
       <button class="wmore" data-openact="1">Xem toàn bộ ở Activity</button></div>` : "";
   const stg = live && (m.stages || []).length ? m.stages.map((x) => `<div class="claude stage"><div class="txt">${md(x)}</div></div>`).join("") : "";
@@ -2459,8 +2462,10 @@ async function openUsage(force) {
     const cr = a.credits && (k === "claude" ? a.credits.has : (a.credits.unlimited || +a.credits.balance > 0))
       ? `<div class="ur"><span>${k === "claude" ? "Extra usage" : "Credits"}</span><span>${k === "claude" ? "bật" : a.credits.unlimited ? "∞" : a.credits.balance}</span></div>` : "";
     const body = a.known ? leftRow("Phiên hiện tại", a.five_hour) + leftRow("Tuần này", a.week) + cr : `<div class="note">${esc(a.note || "Chưa đọc được")}</div>`;
+    const age = a.known && a.at ? Date.now() / 1000 - a.at : 0;      // tuổi số liệu: cũ hơn 3 giờ thì hiện mờ
+    const ageTxt = a.known && a.at ? `<div class="note${age > 3 * 3600 ? " stale" : ""}">Số liệu lúc ${((d) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${d.getDate()}/${d.getMonth() + 1}`)(new Date(a.at * 1000))}${age > 3 * 3600 ? " · có thể đã thay đổi" : ""}</div>` : "";
     const lim = a.limit_until ? `<div class="ur low"><span>Hết lượt</span><span>${new Date(a.limit_until * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}</span></div>` : "";
-    return `<div class="ua"><div class="un">${esc(name)}${plan(k)}<span style="flex:1"></span>${MANAGE[k] ? `<a href="${MANAGE[k]}" target="_blank" rel="noopener" title="Quản lý trên trang ${esc(name)}" aria-label="Quản lý">${lu("external-link")}</a>` : ""}</div>${body}${lim}</div>`;
+    return `<div class="ua"><div class="un">${esc(name)}${plan(k)}<span style="flex:1"></span>${MANAGE[k] ? `<a href="${MANAGE[k]}" target="_blank" rel="noopener" title="Quản lý trên trang ${esc(name)}" aria-label="Quản lý">${lu("external-link")}</a>` : ""}</div><div${age > 3 * 3600 ? ' style="opacity:.55"' : ""}>${body}</div>${ageTxt}${lim}</div>`;
   };
   m.innerHTML = `<div class="uh"><b>Mức dùng</b><span style="flex:1"></span><button class="ghost icon" id="uRef" title="Kiểm tra lại · cập nhật ${new Date().toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}" aria-label="Kiểm tra lại">${I.refresh}</button></div>
     ${block("claude", "Claude")}${block("codex", "ChatGPT")}`;

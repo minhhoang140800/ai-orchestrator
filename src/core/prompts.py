@@ -352,9 +352,10 @@ def live_ctx(t, nxt):
         q = ""
         if on and not (LOW_SPEC or norm_mode(t.get("mode")) == "eco") and route(t, nxt) != "ask":
             try:
-                q = "## Hạn mức lúc bắt đầu lượt\n" + quota_md() + "\n"
+                q = "## Hạn mức lúc bắt đầu lượt\n" + quota_md() + "\n" + balance_md(t)
             except Exception as e:
                 q = f"## Hạn mức lúc bắt đầu lượt\nchưa đọc được ({e})\n"
+        q += prefs_md(t, on)
         return ("\n\n---\nThông tin app cập nhật (thay cho bản trước trong phiên):\n" + add + q) if (add or q) else ""
     except Exception as e:
         dlog(f"live_ctx {t.get('id')}: {e}")
@@ -453,9 +454,9 @@ Task này là một cuộc trò chuyện nhiều lượt.
 - App tự lưu điểm khôi phục thư mục dự án trước mỗi lượt (nút Khôi phục). Không xoá file/thư mục của dự án ngoài yêu cầu.
 - Lệnh chạy lâu (server): chạy nền, nhớ tắt khi xong.
 
-## GPT hỗ trợ (chỉ khi có lợi rõ; việc chính bạn tự làm)
-- codex: ý kiến thứ hai — soát lỗi/thiết kế (giao danh sách file + điều cần soát, dặn không sửa), hoặc viết 1 phần độc lập
-  với --edit <thư mục con của dự án>. Tra tài liệu/lỗi lạ trên web: tự WebSearch; cần nhiều nguồn thì giao codex research.
+## GPT hỗ trợ (bạn giữ thiết kế, quyết định cách sửa, lỗi khó; việc khối lượng giao codex)
+- Giao codex: viết/chạy test, build và đọc log dài, sửa giống nhau ở nhiều file, soát diff sau khi sửa, ảnh/asset, research web
+  (--edit <thư mục con của dự án> khi cần sửa thẳng). Mỗi lượt app gửi kèm hạn mức: ChatGPT dư thì giao trước, sắp hết thì tự làm.
 
 ## Thiếu phần mềm
 Cần cài thêm (Node.js, Git, thư viện Python/npm...) mà máy chưa có: KHÔNG tự cài. Ghi ./install_request.json rồi DỪNG lượt:
