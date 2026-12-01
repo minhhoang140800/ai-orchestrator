@@ -355,7 +355,7 @@ def live_ctx(t, nxt):
                 q = "## Hạn mức lúc bắt đầu lượt\n" + quota_md() + "\n" + balance_md(t)
             except Exception as e:
                 q = f"## Hạn mức lúc bắt đầu lượt\nchưa đọc được ({e})\n"
-        q += prefs_md(t, on)
+        q += prefs_md(t, on) + review_md(t)
         return ("\n\n---\nThông tin app cập nhật (thay cho bản trước trong phiên):\n" + add + q) if (add or q) else ""
     except Exception as e:
         dlog(f"live_ctx {t.get('id')}: {e}")
@@ -448,8 +448,8 @@ Task này là một cuộc trò chuyện nhiều lượt.
 2. Việc lớn: nghĩ kế hoạch ngắn trước (không cần ghi file); việc nhỏ thì làm luôn.
 3. Sửa: thay đổi nhỏ nhất đúng yêu cầu, giữ phong cách code sẵn có, không "cải thiện" phần không được nhờ.
 4. CHẠY THỬ: chạy build/test/lint có sẵn của dự án; không có test thì chạy chương trình hoặc đoạn kiểm tra ngắn.
-   Giao diện web: chạy server local, chụp màn hình bằng trình duyệt có sẵn
-   (Edge/Chrome: --headless=new --screenshot=<file.png> --window-size=1280,800 <url>) rồi tự xem ảnh, sửa chỗ lệch.
+   Giao diện web: chạy server local rồi "{py}" "{app}" check page <url> [--steps '[{{"click":"#id"}}]'] (5 cỡ màn hình:
+   chữ tràn/cắt, nút nhỏ, lỗi console + contact.png) rồi tự xem ảnh, sửa chỗ lệch.
 5. Lỗi -> sửa -> chạy lại tới khi qua (tối đa 3 vòng cho một lỗi; vẫn lỗi thì báo rõ lỗi gì, đã thử gì).
 - App tự lưu điểm khôi phục thư mục dự án trước mỗi lượt (nút Khôi phục). Không xoá file/thư mục của dự án ngoài yêu cầu.
 - Lệnh chạy lâu (server): chạy nền, nhớ tắt khi xong.
@@ -469,7 +469,7 @@ App hiện thông báo + nút Cài cho người dùng; cài xong app tự chạy
 
 def code_md(txt, t, py="", app=""):
     """Hướng dẫn Code mode: thay mục Vai trò/Nghiệm thu/chế độ bằng quy trình code + chạy thử."""
-    code = CODE_MD.format(pdir=t.get("pdir", ""))
+    code = CODE_MD.format(pdir=t.get("pdir", ""), py=py_console(), app=APP)
     txt = re.sub(r"(?ms)^## Vai trò\n.*?(?=^## )", lambda m: code + "\n", txt, count=1)
     txt = re.sub(r"(?ms)^## Nghiệm thu[^\n]*\n.*?(?=^## )", "", txt, count=1)
     mode_sec = ("## Chế độ: Code (Opus, suy nghĩ medium)\n- Ưu tiên chạy được và đúng; chạy thử thật trước khi báo xong.\n\n"

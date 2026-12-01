@@ -2171,6 +2171,10 @@ function workBlock(m, i) {
   }
   if (m.prefs) rows.unshift([`<span class="wic done">${lu("zap")}</span>`, m.prefs, ""]);   // yêu cầu chọn model / AI app đã ghi nhận
   if (m.warn) rows.push([`<span class="wic failed">${lu("x")}</span>`, m.warn, ""]);
+  const rv = m.review;      // ChatGPT tự soát code của lượt (Code mode)
+  if (rv) rows.push(rv.status === "running" ? [`<span class="spin sm"></span>`, "ChatGPT: Đang soát phần code vừa sửa", ""]
+    : rv.status === "done" ? [`<span class="wic ${rv.n ? "failed" : "done"}">${lu(rv.n ? "x" : "check")}</span>`, rv.n ? `ChatGPT soát: ${rv.n} lỗi (lượt sau Claude xử lý)` : "ChatGPT soát: không thấy lỗi", ""]
+    : [`<span class="wic">${lu("x")}</span>`, rv.status === "limit" ? "ChatGPT soát: hết lượt, bỏ qua" : "ChatGPT soát: không chạy được", ""]);
   const body = open ? `<div class="wrows">${rows.map(([ic, txt, ag]) => `<div class="wrow">${ic}<span class="wl" title="${esc(txt)}">${esc(txt)}</span><span class="wa">${esc(ag)}</span></div>`).join("")}
       <button class="wmore" data-openact="1">Xem toàn bộ ở Activity</button></div>` : "";
   const stg = live && (m.stages || []).length ? m.stages.map((x) => `<div class="claude stage"><div class="txt">${md(x)}</div></div>`).join("") : "";

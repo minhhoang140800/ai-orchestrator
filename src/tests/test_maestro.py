@@ -1588,5 +1588,78 @@ class V153(unittest.TestCase):
         self.assertIn("soát diff", md)
 
 
+class V154(unittest.TestCase):
+    """15.4: ChatGPT tự soát code sau lượt Code; lệnh check page (5 cỡ màn hình); chữ đếm "ChatGPT: x/y việc xong"."""
+    def test_phase_label(self):
+        src = (Path(__file__).resolve().parent.parent / "web" / "server.py").read_text(encoding="utf-8")
+        self.assertIn('f"ChatGPT: {len(ws) - n_run}/{len(ws)} việc xong"', src)
+
+    def test_note_edit_and_due(self):
+        t = {"id": "RV1", "kind": "code", "pm": "claude", "wi": 0, "messages": [{"role": "work", "started_ts": time.time()}]}
+        NS["note_edit"](t, {"name": "Edit", "input": {"file_path": "C:/p/app.py"}})
+        NS["note_edit"](t, {"name": "Write", "input": {"file_path": "C:/p/notes.md"}})      # không phải code: không soát
+        NS["note_edit"](t, {"name": "Read", "input": {"file_path": "C:/p/x.py"}})
+        w = t["messages"][0]
+        self.assertEqual(w["edited"], ["C:/p/app.py"])
+        old = {k: NS[k] for k in ("workers_on", "gpt_room", "usage_block", "policy_check")}
+        NS.update(workers_on=lambda t: ["codex"], gpt_room=lambda: ("spare", 90, 90), usage_block=lambda *a, **k: 0, policy_check=lambda ai: "")
+        try:
+            self.assertTrue(NS["review_due"](t, w))
+            self.assertFalse(NS["review_due"]({**t, "_prefs": {"who": "claude"}}, w))     # "Claude tự làm": không soát
+            self.assertFalse(NS["review_due"]({**t, "kind": None}, w))                     # chỉ Code mode
+            NS["gpt_room"] = lambda: ("low", 10, 50)
+            self.assertFalse(NS["review_due"](t, w))                                       # ChatGPT sắp hết: không soát
+        finally:
+            NS.update(old)
+
+    def test_run_review(self):
+        d = Path(tempfile.mkdtemp())
+        (d / "app.py").write_text("x = 1\n", encoding="utf-8")
+        t = {"id": "RV2", "kind": "code", "pm": "claude", "pdir": str(d), "messages": []}
+        w = {"edited": [str(d / "app.py")]}
+        seen = []
+
+        def fake_run(cmd, cwd, timeout, env=None):
+            seen.append(cmd)
+            Path(cmd[cmd.index("--output-last-message") + 1]).write_text(
+                'Kết quả:\n{"issues": [{"file": "app.py", "line": 1, "severity": "cao", "problem": "chia cho 0", "fix": "kiểm tra 0"}]}',
+                encoding="utf-8")
+            return 0, "", "", False
+        old = {k: NS[k] for k in ("run_limited", "find_bin", "tsave")}
+        NS.update(run_limited=fake_run, find_bin=lambda *a: "codex", tsave=lambda t: None)
+        try:
+            NS["run_review"](t, w)
+        finally:
+            NS.update(old)
+        self.assertIn("read-only", seen[0])                                  # ChatGPT chỉ đọc, không sửa file
+        self.assertEqual((w["review"]["status"], w["review"]["n"]), ("done", 1))
+        md = NS["review_md"](t)
+        self.assertIn("chia cho 0", md)
+        self.assertEqual(NS["review_md"](t), "")                               # chỉ gửi 1 lần
+
+    def test_check_page(self):
+        if not NS["find_browser"]():
+            self.skipTest("máy không có Edge/Chrome")
+        d = Path(tempfile.mkdtemp())
+        (d / "t.html").write_text('<!doctype html><meta name=viewport content="width=device-width"><div style="width:700px">x</div>'
+                                  '<div style="width:60px;overflow:hidden;white-space:nowrap">chữ rất dài bị cắt</div>'
+                                  '<button style="width:18px;height:18px">x</button><script>console.error("e1")</script>', encoding="utf-8")
+        r = NS["check_page"](str(d / "t.html"), d / "out", 300, only=["phone"])
+        v = r["viewports"][0]
+        self.assertFalse(r["pass"])
+        self.assertGreater(v["overflowX"], 0)
+        self.assertTrue(v["clipped"] and v["small"] and v["errors"])
+        self.assertTrue(Path(v["shot"]).is_file())
+        (d / "ok.html").write_text('<!doctype html><meta name=viewport content="width=device-width"><p>Xin chào</p>', encoding="utf-8")
+        self.assertTrue(NS["check_page"](str(d / "ok.html"), d / "out2", 300, only=["phone", "desktop"])["pass"])
+
+    def test_code_rule_check_page(self):
+        t = {"id": "CP4", "text": "x", "mode": "code", "kind": "code", "folder": "01 - C", "pdir": tempfile.mkdtemp()}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("check page <url>", md)
+        self.assertNotIn("--screenshot=<file.png>", md)
+
+
 if __name__ == "__main__":
     unittest.main()

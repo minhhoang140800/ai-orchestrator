@@ -87,7 +87,7 @@ def task_detail(t):
         cur = works[-1]
         ws = cur.get("subtasks") or []                       # trạng thái thật (không đoán phần trăm): việc đã giao xong / đang chạy
         n_run = sum(x.get("status") == "running" for x in ws)
-        cur["phase"] = (f"{len(ws) - n_run}/{len(ws)} việc xong" + (f" · {n_run} đang chạy" if n_run else "")) if ws else ""
+        cur["phase"] = (f"ChatGPT: {len(ws) - n_run}/{len(ws)} việc xong" + (f" · {n_run} đang chạy" if n_run else "")) if ws else ""
         sd = wdir(t) / "stages"
         if sd.is_dir():
             cur["stages"] = [f.read_text("utf-8", "replace")[:6000] for f in sorted(sd.glob("*.md"),

@@ -149,3 +149,111 @@ def run_install(t):
         t["next"] = {"kind": "answer", "text": f"[Maestro] Người dùng đã bấm Cài. Kết quả (mã [0] = thành công):\n{res or '(không có log)'}\n"
                                                "Kiểm tra lại phần mềm vừa cài rồi làm tiếp."}
         tsave(t)
+
+
+# ---- ChatGPT tự soát code sau mỗi lượt Code có sửa file (v15.4) ----
+# Một model khác đọc phần thay đổi để bắt lỗi mà model viết code dễ bỏ sót. Chỉ chạy khi ChatGPT còn dư hạn mức (gpt_room),
+# không bị ngắt (policy), người dùng không yêu cầu "Claude tự làm". ChatGPT chỉ ĐỌC (sandbox read-only), không sửa file.
+# Có lỗi -> hiện trong thẻ Activity; lượt sau Claude nhận danh sách lỗi (live_ctx) để xử lý.
+CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".html", ".css", ".cs", ".java", ".kt", ".go", ".rs", ".c", ".cpp",
+            ".h", ".hpp", ".swift", ".dart", ".php", ".rb", ".lua", ".gd", ".ps1", ".sh", ".bat", ".sql", ".vue", ".svelte")
+REVIEW_TIMEOUT = 900
+
+
+def note_edit(t, b):
+    """Ghi lại file Claude sửa trong lượt (từ lệnh Edit/Write) -> lượt xong biết phần nào cần soát."""
+    if b.get("name") not in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        return
+    fp = str((b.get("input") or {}).get("file_path") or (b.get("input") or {}).get("notebook_path") or "")
+    w = work(t)
+    if fp and w is not None and Path(fp).suffix.lower() in CODE_EXT:
+        ed = w.setdefault("edited", [])
+        if fp not in ed and len(ed) < 200:
+            ed.append(fp)
+
+
+def review_due(t, w):
+    """Lượt Code vừa sửa file code + ChatGPT còn dư + được phép -> nên cho ChatGPT soát."""
+    return (t.get("kind") == "code" and (t.get("pm") or "claude") == "claude" and w is not None and w.get("edited")
+            and (t.get("_prefs") or {}).get("who") != "claude" and "codex" in workers_on(t) and not policy_check("codex")
+            and gpt_room()[0] == "spare" and not usage_block("codex"))
+
+
+def review_prompt(files):
+    """Đề bài soát: 1 dòng (codex trên Windows chạy qua .cmd: xuống dòng trong tham số làm mất phần sau)."""
+    return " ".join(("Bạn là người soát code (CHỈ ĐỌC, KHÔNG sửa file nào). Lượt vừa rồi một AI khác đã sửa các file sau:\n"
+            + "\n".join("- " + f for f in files[:60]) +
+            "\nĐọc phần thay đổi (trong thư mục có git: `git diff` / `git diff HEAD~1` nếu đã commit; không có git: đọc file) và "
+            "phần code liên quan. Chỉ báo LỖI THẬT: sai logic, crash, mất dữ liệu, bảo mật, trường hợp biên bị bỏ sót, gọi tới "
+            "hàm/biến/file không tồn tại, chỗ sửa dở. Không góp ý phong cách, không đề xuất tính năng.\n"
+            "Câu trả lời cuối CHỈ là JSON đúng mẫu: {\"issues\": [{\"file\": \"...\", \"line\": 0, \"severity\": \"cao|vừa\", "
+            "\"problem\": \"...\", \"fix\": \"...\"}]} ; không thấy lỗi: {\"issues\": []}. Viết tiếng Việt.").split())
+
+
+def run_review(t, w):
+    """Chạy ChatGPT soát (nền, sau khi lượt đã trả lời xong) -> w["review"]; có lỗi thì lượt sau Claude nhận (t["_review"])."""
+    files = list(w.get("edited") or [])
+    exe = find_bin("codex")
+    if not files or not exe:
+        return
+    roots = []                                   # thư mục chứa file đã sửa (gốc git nếu có) -> nơi ChatGPT đọc
+    for f in files:
+        d = Path(f).parent
+        rc, top, _ = _git(d, "rev-parse", "--show-toplevel") if shutil.which("git") and d.is_dir() else (1, "", "")
+        r = Path(top) if rc == 0 and top else d
+        if r not in roots:
+            roots.append(r)
+    cwd = roots[0] if roots and roots[0].is_dir() else Path(t.get("pdir") or tdir(t))
+    rd = tdir(t) / "reviews"
+    rd.mkdir(parents=True, exist_ok=True)
+    out = rd / f"review_{int(time.time())}.md"
+    w["review"] = {"status": "running"}
+    tsave(t)
+    mods, eff = pick_model("codex", "code")
+    base = [exe, "exec", "--skip-git-repo-check", "--sandbox", "read-only", "-C", str(cwd), "--output-last-message", str(out),
+            "-c", f'model_reasoning_effort="{eff}"'] + sum((["--add-dir", str(r)] for r in roots[1:5]), [])
+    brief = out.with_name(out.stem + "_task.md")         # đề bài ra file: codex.cmd trên Windows hỏng khi tham số có | " < >
+    brief.write_text(review_prompt(files), encoding="utf-8")
+    prompt = f"Thực hiện đúng yêu cầu trong file {brief} (chỉ đọc, không sửa file nào)."
+    st = {"status": "failed"}
+    for cmd in ([base + ["-m", mods[0], prompt]] if mods else []) + [base + [prompt]]:
+        try:
+            code, so, se, to = run_limited(cmd, str(cwd), REVIEW_TIMEOUT)
+        except Exception as e:
+            dlog(f"run_review {t['id']}: {e}")
+            break
+        if code != 0 and policy_hit("codex", se[-3000:] + "\n" + so[-3000:]):
+            st = {"status": "blocked"}
+            break
+        if code == 0 and out.is_file():
+            txt = out.read_text("utf-8", "replace")
+            m = re.search(r"\{[\s\S]*\}", txt)
+            try:
+                issues = (json.loads(m.group(0)).get("issues") or []) if m else None
+            except Exception:
+                issues = None
+            if issues is None:
+                st = {"status": "failed", "error": "ChatGPT trả lời không đúng mẫu"}
+            else:
+                issues = [i for i in issues if isinstance(i, dict) and i.get("problem")][:12]
+                st = {"status": "done", "n": len(issues), "issues": issues}
+            break
+        if is_limit(se[-1500:] + "\n" + so[-1500:]):
+            note_limit("codex", se + "\n" + so)
+            st = {"status": "limit"}
+            break
+    w["review"] = st
+    if st.get("n"):
+        t["_review"] = st["issues"]
+    tsave(t)
+
+
+def review_md(t):
+    """Lỗi ChatGPT tìm thấy khi soát lượt trước -> mục gửi kèm Claude ở lượt này (1 lần)."""
+    issues = t.pop("_review", None)
+    if not issues:
+        return ""
+    rows = "\n".join(f"- [{i.get('severity') or 'vừa'}] {i.get('file', '')}{':' + str(i['line']) if i.get('line') else ''}: "
+                     f"{str(i.get('problem'))[:300]}" + (f" -> {str(i.get('fix'))[:200]}" if i.get("fix") else "") for i in issues)
+    return ("## ChatGPT đã soát code lượt trước (app tự chạy)\n" + rows +
+            "\n- Kiểm tra từng mục: đúng thì sửa (ưu tiên mục cao), sai thì bỏ qua; báo ngắn cho người dùng đã xử lý mục nào.\n")

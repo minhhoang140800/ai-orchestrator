@@ -526,6 +526,7 @@ def watch(t, p, nxt):
                         note_warn("claude", b["text"])
                 elif b.get("type") == "tool_use":
                     step(t, summarize_tool(b))
+                    note_edit(t, b)                       # file code Claude sửa -> ChatGPT soát sau lượt (Code mode)
         elif typ == "user":                 # kết quả công cụ đã về -> từ đây là Claude suy nghĩ/viết
             tl_mark(t, "(Claude suy nghĩ)")
         elif typ == "result":
@@ -599,6 +600,8 @@ def watch(t, p, nxt):
             # câu hỏi cuối câu trả lời (không qua question.md): chỉ là chữ - KHÔNG chuyển "Chờ bạn trả lời", không thông báo,
             # không nút bấm. Nút A/B chỉ dành cho câu hỏi ngắt giữa chừng (question.md).
             turn_check(t, work(t))
+            if review_due(t, work(t)):              # Code mode: ChatGPT soát phần code vừa sửa (chạy nền, không chặn lượt sau)
+                threading.Thread(target=run_review, args=(t, work(t)), daemon=True).start()
             tmsg(t, "claude", rt, files=fs, dir=fd, odir=product_dir(t, fs, fd))
             if asks_user(rt):                  # hỏi cuối câu: giữ nháp (người dùng có thể bảo làm tiếp); bộ nhớ: theo lượt
                 threading.Thread(target=mem_maybe, args=(t,), daemon=True).start()
