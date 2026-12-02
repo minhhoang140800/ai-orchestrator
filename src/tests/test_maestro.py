@@ -1896,10 +1896,15 @@ class V158(unittest.TestCase):
         NS["wjson"](data / "remote.json", {"pid": 111, "url": "https://old-dead.trycloudflare.com"})
         killed, real_run = [], NS["subprocess"].run
 
+        spawns = []
+
         def fake_run(cmd, **kw):
             if "--logfile" in cmd:                                                  # khởi động cloudflared (qua tiến trình trung gian)
-                Path(cmd[cmd.index("--logfile") + 1]).write_text("INF https://new-link-abc.trycloudflare.com\n", encoding="utf-8")
-                return subprocess.CompletedProcess(cmd, 0, "222\n", "")
+                spawns.append(1)                                                    # lần 1: Cloudflare lỗi (có địa chỉ API), lần 2: được link
+                Path(cmd[cmd.index("--logfile") + 1]).write_text(
+                    'ERR failed to request quick Tunnel: Post "https://api.trycloudflare.com/tunnel": tls: server did not echo\n'
+                    if len(spawns) == 1 else "INF https://new-link-abc.trycloudflare.com\n", encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, f"{221 + len(spawns)}\n", "")
             return real_run(cmd, **kw)
         keys = ("remote_server", "remote_alive", "remote_kill", "remote_orphans", "cf_download", "remote_publish")
         old = {k: NS[k] for k in keys}
@@ -1916,6 +1921,8 @@ class V158(unittest.TestCase):
         self.assertEqual(NS["REMOTE"]["url"], "https://new-link-abc.trycloudflare.com")
         self.assertIn(111, killed)                                                 # tiến trình ghi trong remote.json
         self.assertIn(333, killed)                                                 # tiến trình mồ côi
+        self.assertEqual(len(spawns), 2)                                           # lỗi xin link -> thử lại ngay, không nhận nhầm địa chỉ API
+        self.assertIn(222, killed)
         self.assertEqual(NS["rjson"](data / "remote.json")["url"], "https://new-link-abc.trycloudflare.com")
 
     def test_watch_keeps_pid_file(self):

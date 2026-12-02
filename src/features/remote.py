@@ -182,20 +182,36 @@ def remote_start():
             flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
             cmd = [str(exe), "tunnel", "--no-autoupdate", "--logfile", str(log), "--url", f"http://127.0.0.1:{REMOTE_PORT}"]
             # qua tiến trình trung gian: cloudflared chạy tách khỏi app -> app cập nhật/khởi động lại vẫn giữ link
-            p = subprocess.run([sys.executable, "-c", "import subprocess,sys,os;print(subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
-                                "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt').pid)",
-                                str(flags), *cmd], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
-            pid = int((p.stdout or "0").strip() or 0)
-            url = ""
-            for _ in range(90):
-                time.sleep(1)
-                m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com",
-                              log.read_text(encoding="utf-8", errors="replace") if log.exists() else "")
-                if m:
-                    url = m.group(0)
+            url, pid = "", 0
+            for att in range(4):              # Cloudflare/mạng chập chờn: cloudflared báo lỗi xin link rồi thoát -> thử lại ngay
+                if att:
+                    REMOTE["msg"] = f"Đang tạo link… (thử lại {att + 1}/4)"
+                    time.sleep(3)
+                    try:
+                        log.unlink(missing_ok=True)
+                    except OSError:
+                        log = DATA / f"cloudflared-{int(time.time())}.log"
+                    cmd[cmd.index("--logfile") + 1] = str(log)
+                p = subprocess.run([sys.executable, "-c", "import subprocess,sys,os;print(subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
+                                    "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt').pid)",
+                                    str(flags), *cmd], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
+                pid = int((p.stdout or "0").strip() or 0)
+                failed = False
+                for _ in range(60):
+                    time.sleep(1)
+                    txt = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+                    m = re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", txt)   # bỏ địa chỉ API trong thông báo lỗi
+                    if m:
+                        url = m.group(0)
+                        break
+                    if "failed to request quick tunnel" in txt.lower():
+                        failed = True
+                        break
+                if url:
                     break
-            if not url:
+                dlog(f"remote_start: lần {att + 1} chưa có link ({'Cloudflare từ chối/lỗi mạng' if failed else 'quá 60 giây'})")
                 remote_kill(pid)
+            if not url:
                 raise RuntimeError("Không tạo được link (kiểm tra mạng Internet rồi bật lại)")
             wjson(DATA / "remote.json", {"pid": pid, "url": url})
             REMOTE.update(state="on", url=url, msg="")
