@@ -294,7 +294,7 @@ def start_run(t):
     try:
         proc = subprocess.Popen(args, cwd=str(d), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                env=dict(os.environ, AIO_INPUT=str(tdir(t) / "input"), AIO_WORK=str(d), AIO_MODE="code" if code else t.get("mode", "balanced"),
+                                env=dict(os.environ, AIO_INPUT=str(tdir(t) / "input"), AIO_WORK=str(d), AIO_OUT=str(out_dir(t)) if CFG.get("output") and t.get("folder") else "", AIO_MODE="code" if code else t.get("mode", "balanced"),
                                          AIO_HARD="1" if t.pop("_hard", False) else "",
                                          AIO_WATCH="1" if judge_on(t) else "0",     # worker biết Giám sát bật/tắt (tắt: không gắn tiêu chí)
                                          AIO_SOLO="1" if (LOW_SPEC or norm_mode(t.get("mode")) == "eco" or free_setup()) else "",   # 1 worker một lúc (ép bằng mã)

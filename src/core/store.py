@@ -110,9 +110,44 @@ def load_tasks():
         if t.pop("auto_paused", None) and t.get("status") == "paused":    # bản cũ tự dừng task khi đóng tab -> chạy tiếp
             t["status"] = "queued"
             t.setdefault("next", {"kind": "resume"})
+        try:
+            fix_stray_groups(t)
+        except Exception as e:
+            dlog(f"fix_stray_groups {t.get('id')}: {e}")
         TASKS[t["id"]] = t
         tsave(t)
 
 
 def out_dir(t):
     return Path(CFG["output"]) / t.get("folder", t["id"])
+
+
+def fix_stray_groups(t):
+    """Bản <= 15.6: task tạo từ bản cũ (nháp = _AI-Orchestrator/tasks/<id>) xuất nhóm ra _AI-Orchestrator/tasks/<nhóm> thay vì
+    thư mục kết quả. Nhóm ghi trong .groups.json của task mà đang nằm lạc ở tasks/ -> chuyển về OUTPUT/<nhóm>; file trùng hệt
+    (cùng tên, cùng dung lượng) đã có ở đích thì bỏ bản lạc, khác thì giữ cả hai (thêm _2)."""
+    if not t.get("legacy") or not t.get("folder") or not CFG.get("output"):
+        return
+    td = tdir(t)
+    for e in (rjson(td / ".groups.json", {}) or {}).values():
+        name = str((e or {}).get("dir") or "")
+        src = td.parent / name
+        if not name or name != Path(name).name or (src / "task.json").exists() or not src.is_dir() or src == td:
+            continue
+        dst = out_dir(t) / name
+        dst.mkdir(parents=True, exist_ok=True)
+        for f in list(src.rglob("*")):
+            if not f.is_file():
+                continue
+            q = dst / f.relative_to(src)
+            q.parent.mkdir(parents=True, exist_ok=True)
+            if q.is_file() and q.stat().st_size == f.stat().st_size:
+                f.unlink()
+                continue
+            n, base = 2, q
+            while q.exists():
+                q = base.with_name(f"{base.stem}_{n}{base.suffix}")
+                n += 1
+            shutil.move(str(f), str(q))
+        shutil.rmtree(src, ignore_errors=True)
+        dlog(f"fix_stray_groups {t['id']}: {src} -> {dst}")

@@ -28,6 +28,8 @@ import assemble  # noqa: E402
 _TMP = tempfile.mkdtemp(prefix="maestro-test-")
 os.environ["AIO_HOME"] = _TMP
 os.environ["AIO_NO_BROWSER"] = "1"
+for _k in ("AIO_WORK", "AIO_OUT", "AIO_INPUT", "AIO_MODE", "AIO_HARD", "AIO_WATCH", "AIO_SOLO"):   # chạy test trong 1 lượt Maestro:
+    os.environ.pop(_k, None)                                                                     # không lẫn biến của lượt đó
 
 
 def load():
@@ -1812,6 +1814,74 @@ class V156(unittest.TestCase):
         self._turn(t2, "Lỗi khác: exit 1")                                          # lỗi thường: như cũ
         self.assertEqual(t2["status"], "failed")
         self.assertEqual(t2["messages"][-1]["text"], "Lỗi khác: exit 1")
+
+
+class V157(unittest.TestCase):
+    """15.7: task tạo từ bản cũ xuất đúng OUTPUT (không ra _AI-Orchestrator/tasks/<nhóm>), dọn thư mục lạc của bản cũ;
+    viết nội dung trả bằng chữ; worker không mở ứng dụng giao diện để kiểm tra."""
+
+    def test_legacy_worker_exports_to_output(self):
+        root = Path(tempfile.mkdtemp())
+        proj = root / "_AI-Orchestrator" / "tasks" / "261123-1"                  # nháp task bản cũ = thư mục dữ liệu task
+        (proj / "tasks").mkdir(parents=True)
+        (proj / ".turn").write_text("T1", encoding="utf-8")
+        (proj / "tasks" / "B1.md").write_text("Viết brief\nViết brief GOAT Kitchen", encoding="utf-8")
+        out = root / "Minh Hoàng - UA" / "261123-1 Mini Soccer"
+        out.mkdir(parents=True)
+        seen = []
+
+        def fake_run(cmd, cwd, timeout, env=None):
+            seen.append(cmd)
+            (Path(cwd) / "brief.txt").write_text("brief", encoding="utf-8")
+            (Path(cwd) / "result.md").write_text("xong", encoding="utf-8")
+            return 0, "", "", False
+        keys = ("run_limited", "find_bin", "usage_block", "worker_slot")
+        old = {k: NS[k] for k in keys}
+        NS.update(run_limited=fake_run, find_bin=lambda *a: "codex", usage_block=lambda *a, **k: 0, worker_slot=lambda: None)
+        env_old = {k: os.environ.get(k) for k in ("AIO_WCHILD", "AIO_WATCH", "AIO_WORK", "AIO_OUT")}
+        os.environ.update(AIO_WCHILD="1", AIO_WATCH="0", AIO_WORK=str(proj), AIO_OUT=str(out))
+        cwd = os.getcwd()
+        os.chdir(proj)
+        try:
+            with self.assertRaises(SystemExit):
+                NS["cmd_worker"](["codex", "--task", "tasks/B1.md", "--out", "work/B1", "--group", "brief_goat_kitchen"])
+            self.assertEqual(NS["group_dir"](proj, "brief_goat_kitchen"), out / "brief_goat_kitchen")   # lệnh outdir
+        finally:
+            os.chdir(cwd)
+            NS.update(old)
+            for k, x in env_old.items():
+                os.environ.pop(k, None) if x is None else os.environ.__setitem__(k, x)
+        st = json.loads((proj / "work" / "B1" / "v1" / "status.json").read_text(encoding="utf-8"))
+        self.assertEqual(st["export_dir"], str(out / "brief_goat_kitchen"))
+        self.assertTrue((out / "brief_goat_kitchen" / "brief.txt").is_file())
+        self.assertFalse((proj.parent / "brief_goat_kitchen").exists())          # không còn thư mục lạc ở tasks/
+        self.assertIn("Không mở ứng dụng có giao diện", seen[0][-1])
+
+    def test_fix_stray_groups(self):
+        t = {"id": "LG1", "text": "x", "mode": "balanced", "folder": "15 - LG1", "legacy": True, "messages": []}
+        td = NS["tdir"](t)
+        td.mkdir(parents=True, exist_ok=True)
+        NS["wjson"](td / ".groups.json", {"brief": {"turn": "1", "dir": "brief"}, "x": {"turn": "1", "dir": "../evil"}})
+        stray = td.parent / "brief"
+        stray.mkdir(exist_ok=True)
+        (stray / "a.docx").write_text("same", encoding="utf-8")
+        (stray / "b.txt").write_text("lạc", encoding="utf-8")
+        dst = NS["out_dir"](t) / "brief"
+        dst.mkdir(parents=True, exist_ok=True)
+        (dst / "a.docx").write_text("same", encoding="utf-8")                   # Claude đã chép tay bản giống hệt
+        (dst / "b.txt").write_text("khác hẳn", encoding="utf-8")
+        NS["fix_stray_groups"](t)
+        self.assertFalse(stray.exists())
+        self.assertEqual(sorted(f.name for f in dst.iterdir()), ["a.docx", "b.txt", "b_2.txt"])
+        self.assertEqual((dst / "b_2.txt").read_text(encoding="utf-8"), "lạc")
+        self.assertTrue(td.is_dir())                                               # thư mục task không bị đụng
+
+    def test_prompt_write_as_text(self):
+        t = {"id": "WT1", "text": "gpt viết brief", "mode": "balanced", "folder": "15 - WT1"}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("Viết nội dung (brief, kịch bản", md)
+        self.assertIn("chỉ làm Word/Excel/PDF khi người dùng yêu cầu", md)
 
 
 if __name__ == "__main__":

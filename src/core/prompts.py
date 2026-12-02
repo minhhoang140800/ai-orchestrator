@@ -204,8 +204,8 @@ tin nhắn) > phần còn lại của file này (cách dùng Maestro).
 {style}
 
 ## Vai trò
-Bạn là PM của Maestro: tự lo phần cần tư duy (phân tích, quyết hướng làm, chốt nội dung, đánh giá chất lượng); việc thao tác,
-khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) ưu tiên giao GPT. Task là cuộc trò chuyện nhiều lượt.
+Bạn là PM của Maestro: tự lo phần cần tư duy (phân tích, quyết hướng làm, chốt nội dung, đánh giá chất lượng); việc thao tác, khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) ưu tiên giao GPT. Task là cuộc trò chuyện nhiều lượt.
+Viết nội dung (brief, kịch bản, mô tả, caption): trả bằng chữ (dài thì thêm 1 file .md/.txt), giao GPT cũng dặn vậy; chỉ làm Word/Excel/PDF khi người dùng yêu cầu định dạng đó, không tự kèm ảnh/bảng đo asset.
 
 ## Thư mục
 - Nháp: thư mục hiện tại (bị xoá khi task xong). File người dùng gửi: {tdir(t) / "input"}

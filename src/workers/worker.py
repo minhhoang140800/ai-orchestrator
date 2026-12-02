@@ -69,6 +69,13 @@ def work_root(p):
     return p
 
 
+def out_root(proj):
+    """Thư mục kết quả của task: app đặt AIO_OUT cho lượt (đúng cả task tạo từ bản cũ, nơi nháp là thư mục dữ liệu task
+    _AI-Orchestrator/tasks/<id> -> cha của nó KHÔNG phải OUTPUT; v15.7). Không có -> cha của thư mục nháp .work."""
+    o = os.environ.get("AIO_OUT")
+    return Path(o) if o and (proj.name != ".work" or Path(o) == proj.parent) else proj.parent
+
+
 def group_dir(proj, g, create=True):
     """Thư mục nhóm của LƯỢT hiện tại (như ChatGPT: mỗi lần xuất 1 thư mục, bản cũ để nguyên): lượt đầu <OUTPUT>/ASO,
     lượt sau (sửa hàng loạt) ASO_2, ASO_3...; các việc trong cùng lượt (kể cả giám khảo tự giao sửa) chung 1 thư mục.
@@ -76,7 +83,7 @@ def group_dir(proj, g, create=True):
     nhóm đã cấp cho lượt nào ghi ở .work/.groups.json (có khoá: nhiều worker chạy song song cùng nhóm không tách 2 thư mục).
     create=False: chỉ tra (None nếu lượt này chưa có)."""
     proj = work_root(proj)
-    base = proj.parent
+    base = out_root(proj)
     try:
         turn = (proj / ".turn").read_text("utf-8").strip()
     except OSError:
@@ -132,7 +139,8 @@ def export_products(st, v, out, proj, group=""):
     Lần sửa (vN>1) của cùng việc TRONG CÙNG lượt: bản mới giữ tên file, bản trước chuyển vào <nhóm>/_ban_cu/ (không ghi đè).
     Sổ sách (TASK.md, log, status.json, result.md) ở lại nháp .work, tự dọn khi task xong. Chỉ khi chạy trong task (.work),
     không áp dụng --edit."""
-    if proj.name != ".work" or st.get("status") != "completed" or st.get("edit_dir"):
+    proj = work_root(proj)
+    if (proj.name != ".work" and not os.environ.get("AIO_OUT")) or st.get("status") != "completed" or st.get("edit_dir"):
         return
     files = [f for f in v.rglob("*") if f.is_file() and f.name not in EXPORT_SKIP_NAMES and not f.name.startswith("TASK")
              and not (set(f.relative_to(v).parts[:-1]) & EXPORT_SKIP_DIRS)]
@@ -382,7 +390,10 @@ def cmd_worker(argv):
                      "yêu cầu; file mới cũng lưu trong thư mục này). KHÔNG sửa/xóa file ở nơi khác. "
                      "Excel/Word/PowerPoint: dùng Python (openpyxl, python-docx, python-pptx); không chuyển đổi định dạng file. "
                      "Câu trả lời cuối: liệt kê từng file đã sửa và đã sửa gì. ") if edit else ""
-        end_note = "Câu trả lời cuối: nếu sản phẩm là văn bản thì ghi ĐẦY ĐỦ nội dung sản phẩm (không chỉ tóm tắt); nếu tạo file thì liệt kê file đã tạo."
+        end_note = ("Không mở ứng dụng có giao diện (Word, Excel, trình duyệt, điều khiển máy tính) để xem/kiểm tra: kiểm bằng script hoặc "
+                    "đọc file (v15.7: mở Word tốn hơn 1 phút mà không kiểm được). Việc viết nội dung: chỉ tạo Word/Excel/PDF khi đề bài yêu cầu "
+                    "định dạng đó. Câu trả lời cuối: nếu sản phẩm là văn bản thì ghi ĐẦY ĐỦ nội dung sản phẩm (không chỉ tóm tắt); "
+                    "nếu tạo file thì liệt kê file đã tạo.")
         drive_note = ("Được sửa TRỰC TIẾP file Google (Sheets/Docs/Slides) bằng kết nối Google Drive của bạn: chỉ sửa đúng file/link "
                       "trong yêu cầu, không xoá/di chuyển/chia sẻ file, không dùng kết nối khác (Gmail, Calendar...). Đọc lại sau khi sửa "
                       "để kiểm tra. Không có kết nối Google Drive thì nói rõ, không làm cách khác. ") if a.drive else ""
