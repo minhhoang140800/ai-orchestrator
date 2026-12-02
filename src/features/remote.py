@@ -113,6 +113,34 @@ def remote_kill(pid):
         pass
 
 
+def remote_orphans():
+    """Mọi cloudflared do Maestro chạy (đúng file bin của app) đang còn sống, kể cả khi mất remote.json (không biết pid).
+    v15.8: 1 cloudflared cũ mồ côi giữ khoá cloudflared.log -> bật lại lỗi WinError 32 mỗi phút, link điện thoại/máy khác chết từ 30/11."""
+    me = str(cf_bin()).lower()
+    out = []
+    try:
+        if IS_WIN:
+            ps = ("Get-CimInstance Win32_Process -Filter \"Name='cloudflared.exe'\" | "
+                  "ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }")
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                               creationflags=NO_WINDOW, timeout=30)
+            for ln in (r.stdout or "").splitlines():
+                pid, _, path = ln.strip().partition("|")
+                if pid.isdigit() and path.strip().lower() == me:
+                    out.append(int(pid))
+        else:
+            r = subprocess.run(["pgrep", "-f", str(cf_bin())], capture_output=True, text=True, timeout=10)
+            out = [int(x) for x in (r.stdout or "").split() if x.isdigit()]
+    except Exception as e:
+        dlog(f"remote_orphans: {e}")
+    return out
+
+
+def remote_kill_all():
+    for pid in remote_orphans():
+        remote_kill(pid)
+
+
 def remote_server():
     """Cổng cho điện thoại (127.0.0.1:REMOTE_PORT, chỉ cloudflared trên máy này nối vào)."""
     if _rsrv:
@@ -143,10 +171,14 @@ def remote_start():
                 remote_publish()
                 return
             remote_kill(st.get("pid"))
+            remote_kill_all()                                   # cloudflared mồ côi (mất pid) vẫn giữ file log
             exe = cf_download()
             REMOTE["msg"] = "Đang tạo link…"
             log = DATA / "cloudflared.log"
-            log.unlink(missing_ok=True)
+            try:
+                log.unlink(missing_ok=True)
+            except OSError:                                     # vẫn bị khoá: ghi log mới, không kẹt bật lại mãi
+                log = DATA / f"cloudflared-{int(time.time())}.log"
             flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
             cmd = [str(exe), "tunnel", "--no-autoupdate", "--logfile", str(log), "--url", f"http://127.0.0.1:{REMOTE_PORT}"]
             # qua tiến trình trung gian: cloudflared chạy tách khỏi app -> app cập nhật/khởi động lại vẫn giữ link
@@ -177,6 +209,7 @@ def remote_stop():
     with _rlock:
         st = rjson(DATA / "remote.json", {}) or {}
         remote_kill(st.get("pid"))
+        remote_kill_all()
         (DATA / "remote.json").unlink(missing_ok=True)
         REMOTE.update(state="off", url="", msg="")
 
@@ -187,9 +220,7 @@ def remote_watch():
         if CFG.get("remote_on"):
             if REMOTE["state"] in ("off", "error") or (REMOTE["state"] == "on" and
                                                          not any(remote_alive(REMOTE["url"]) for _ in range(2))):
-                if REMOTE["state"] == "on":
-                    (DATA / "remote.json").unlink(missing_ok=True)
-                remote_start()
+                remote_start()               # remote.json giữ lại: remote_start cần pid cũ để dừng đúng tiến trình
             elif REMOTE["state"] == "on" and time.time() - REMOTE.get("pub", 0) > 3 * 3600:
                 remote_publish()
         time.sleep(60)

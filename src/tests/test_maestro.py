@@ -1884,5 +1884,45 @@ class V157(unittest.TestCase):
         self.assertIn("chỉ làm Word/Excel/PDF khi người dùng yêu cầu", md)
 
 
+class V158(unittest.TestCase):
+    """15.8: cloudflared mồ côi giữ khoá cloudflared.log -> bật lại kết nối máy khác/điện thoại lỗi WinError 32 mãi."""
+
+    def test_restart_with_orphan_and_locked_log(self):
+        data = NS["DATA"]
+        log = data / "cloudflared.log"
+        if log.is_file():
+            log.unlink()
+        log.mkdir(parents=True, exist_ok=True)                                     # giả lập file log bị khoá (unlink lỗi)
+        NS["wjson"](data / "remote.json", {"pid": 111, "url": "https://old-dead.trycloudflare.com"})
+        killed, real_run = [], NS["subprocess"].run
+
+        def fake_run(cmd, **kw):
+            if "--logfile" in cmd:                                                  # khởi động cloudflared (qua tiến trình trung gian)
+                Path(cmd[cmd.index("--logfile") + 1]).write_text("INF https://new-link-abc.trycloudflare.com\n", encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, "222\n", "")
+            return real_run(cmd, **kw)
+        keys = ("remote_server", "remote_alive", "remote_kill", "remote_orphans", "cf_download", "remote_publish")
+        old = {k: NS[k] for k in keys}
+        NS.update(remote_server=lambda: True, remote_alive=lambda u: False, remote_kill=lambda p: killed.append(p),
+                  remote_orphans=lambda: [333], cf_download=lambda: Path("cloudflared.exe"), remote_publish=lambda: None)
+        NS["subprocess"].run = fake_run
+        try:
+            NS["remote_start"]()
+        finally:
+            NS.update(old)
+            NS["subprocess"].run = real_run
+            shutil.rmtree(log, ignore_errors=True)
+        self.assertEqual(NS["REMOTE"]["state"], "on", NS["REMOTE"])
+        self.assertEqual(NS["REMOTE"]["url"], "https://new-link-abc.trycloudflare.com")
+        self.assertIn(111, killed)                                                 # tiến trình ghi trong remote.json
+        self.assertIn(333, killed)                                                 # tiến trình mồ côi
+        self.assertEqual(NS["rjson"](data / "remote.json")["url"], "https://new-link-abc.trycloudflare.com")
+
+    def test_watch_keeps_pid_file(self):
+        src = (SRC / "features" / "remote.py").read_text(encoding="utf-8")
+        body = src.split("def remote_watch", 1)[1].split("\ndef ", 1)[0]
+        self.assertNotIn("unlink", body)                                           # không xoá remote.json trước khi dừng tiến trình cũ
+
+
 if __name__ == "__main__":
     unittest.main()
