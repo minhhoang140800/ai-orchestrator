@@ -54,12 +54,28 @@ def _group_n(g, name):
     return int(m.group(1)) if m else 0
 
 
+def work_root(p):
+    """Thư mục nháp của lượt (có .turn). Claude hay cd vào thư mục con (scripts/, code/...): lấy cwd làm gốc thì OUTPUT bị
+    tính nhầm thành chính thư mục nháp (bị xoá khi task xong -> mất sản phẩm, v15.6). Ưu tiên AIO_WORK app đặt cho lượt."""
+    w = os.environ.get("AIO_WORK")
+    if w and (Path(w) / ".turn").is_file():
+        return Path(w)
+    p = Path(p).absolute()                         # không resolve: giữ dạng đường dẫn như app ghi (so khớp, thay chữ)
+    for q in (p, *p.parents):
+        if (q / ".turn").is_file():
+            return q
+        if (q / ".work" / ".turn").is_file():
+            return q / ".work"
+    return p
+
+
 def group_dir(proj, g, create=True):
     """Thư mục nhóm của LƯỢT hiện tại (như ChatGPT: mỗi lần xuất 1 thư mục, bản cũ để nguyên): lượt đầu <OUTPUT>/ASO,
     lượt sau (sửa hàng loạt) ASO_2, ASO_3...; các việc trong cùng lượt (kể cả giám khảo tự giao sửa) chung 1 thư mục.
     Có số phiên bản thì Claude đặt luôn trong tên nhóm (NoteTasker-v2.6.8). Lượt = .work/.turn (app ghi mỗi lượt);
     nhóm đã cấp cho lượt nào ghi ở .work/.groups.json (có khoá: nhiều worker chạy song song cùng nhóm không tách 2 thư mục).
     create=False: chỉ tra (None nếu lượt này chưa có)."""
+    proj = work_root(proj)
     base = proj.parent
     try:
         turn = (proj / ".turn").read_text("utf-8").strip()

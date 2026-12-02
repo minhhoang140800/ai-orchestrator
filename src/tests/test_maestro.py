@@ -1718,5 +1718,101 @@ class Parallel(unittest.TestCase):
         self.assertIn("research, viết nội dung: KHÔNG dùng", md)
 
 
+class V156(unittest.TestCase):
+    """15.6: outdir đúng dù Claude cd vào thư mục con; sản phẩm lỡ nằm trong nháp .work được chuyển sang OUTPUT;
+    phiên đăng nhập Claude hết hạn: tự chạy lại 1 lần, vẫn lỗi thì báo cách đăng nhập lại."""
+
+    def _task(self, tid):
+        t = {"id": tid, "text": "x", "mode": "balanced", "folder": "15 - " + tid, "pm": "claude", "messages": [],
+             "session_started": True, "status": "running"}
+        NS["TASKS"][tid] = t
+        w = NS["wdir"](t)
+        w.mkdir(parents=True, exist_ok=True)
+        (w / ".turn").write_text("T1", encoding="utf-8")
+        return t, w
+
+    def test_outdir_from_subdir(self):
+        t, w = self._task("OD1")
+        (w / "scripts").mkdir(exist_ok=True)
+        code = NS["out_dir"](t) / "code"
+        code.mkdir(exist_ok=True)
+        for cwd in (w, w / "scripts", code):
+            g = NS["group_dir"](cwd, "Playable-toi-uu")
+            self.assertEqual(g, NS["out_dir"](t) / "Playable-toi-uu", cwd)           # không nằm trong .work
+        r = subprocess.run([sys.executable, str(SRC / "app.py"), "outdir", "Playable-toi-uu"], cwd=str(w / "scripts"),
+                           capture_output=True, text=True, encoding="utf-8", env=dict(os.environ, AIO_WORK=""))
+        self.assertEqual(Path(r.stdout.strip()), NS["out_dir"](t) / "Playable-toi-uu")
+
+    def test_rescue_scratch(self):
+        t, w = self._task("RS1")
+        (w / "Playable-toi-uu").mkdir()
+        (w / "Playable-toi-uu" / "Unity_Ply30.html").write_text("x", encoding="utf-8")
+        (w / "work" / "S1").mkdir(parents=True)
+        (w / "work" / "S1" / "r.md").write_text("x", encoding="utf-8")
+        txt = f"File nằm ở: `{w / 'Playable-toi-uu'}\\` . Nháp worker: `{w / 'work' / 'S1'}`"
+        out, = NS["rescue_scratch"](t, txt)
+        dst = NS["out_dir"](t) / "Playable-toi-uu"
+        self.assertTrue((dst / "Unity_Ply30.html").is_file())
+        self.assertFalse((w / "Playable-toi-uu").exists())
+        self.assertIn(str(dst), out)
+        self.assertNotIn(str(w / "Playable-toi-uu"), out)
+        self.assertTrue((w / "work" / "S1" / "r.md").is_file())                     # nháp nội bộ không chuyển
+        fs, fd = NS["new_files"](t, time.time() - 60, out)
+        self.assertIn("Playable-toi-uu/Unity_Ply30.html", fs)
+        self.assertEqual(NS["product_dir"](t, fs, fd), str(dst))
+        self.assertEqual(NS["rescue_scratch"](t, "không có đường dẫn"), ["không có đường dẫn"])
+
+    def test_rescue_file_collision_many(self):
+        t, w = self._task("RS2")
+        (w / "scripts").mkdir()
+        (w / "scripts" / "build.py").write_text("s", encoding="utf-8")
+        (w / "scripts" / "report.html").write_text("r", encoding="utf-8")
+        for n in ("A", "B"):
+            (w / n).mkdir()
+            (w / n / "x.html").write_text(n, encoding="utf-8")
+        exist = NS["group_dir"](w, "A")                                             # worker đã xuất A/x.html lượt này
+        (exist / "x.html").write_text("worker", encoding="utf-8")
+        txt = f"Báo cáo: `{w / 'scripts' / 'report.html'}`. A: `{w / 'A'}` và B: `{w / 'B'}`"
+        q = f"Dùng bản ở `{w / 'B'}`?\nA - Có\nB - Không"
+        out, q2 = NS["rescue_scratch"](t, txt + "\n\n" + q, q)
+        od = NS["out_dir"](t)
+        self.assertTrue((w / "scripts" / "build.py").is_file())                     # nêu 1 file: chỉ chuyển file đó
+        self.assertTrue((od / "report" / "report.html").is_file())
+        self.assertEqual((od / "A" / "x.html").read_text(encoding="utf-8"), "worker")   # không ghi đè bản worker
+        self.assertEqual((od / "A" / "x_2.html").read_text(encoding="utf-8"), "A")
+        self.assertTrue((od / "B" / "x.html").is_file())                            # thư mục thứ 2 cũng được chuyển
+        self.assertNotIn(str(w), out)
+        self.assertIn(str(od / "B"), q2)                                            # câu hỏi A/B (trường q) cũng sửa đường dẫn
+        self.assertNotIn(str(w), q2)
+
+    def _turn(self, t, result, nxt=None):
+        NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=[])
+        t["status"] = "running"
+        ev = json.dumps({"type": "result", "is_error": True, "result": result})
+        p = subprocess.Popen([sys.executable, "-c", f"print({ev!r})"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8")
+        NS["watch"](t, p, nxt or {"kind": "followup", "text": "export lại file đi"})
+
+    def test_auth_expired_retry_then_tell(self):
+        t, w = self._task("AU1")
+        e401 = "Failed to authenticate. API Error: 401 OAuth access token has expired. Re-authenticate to continue."
+        self._turn(t, e401)
+        self.assertEqual(t["status"], "queued")                                    # tự chạy lại đúng lượt đó
+        self.assertEqual(t["next"], {"kind": "followup", "text": "export lại file đi", "auth_retry": 1})
+        self.assertGreater(t["hold_until"], time.time())
+        self.assertFalse(any(m.get("kind") == "error" for m in t["messages"]))
+        nx = t.pop("next")
+        t.pop("hold_until")
+        self._turn(t, e401, nx)                                                     # lần 2 vẫn lỗi -> báo cách đăng nhập lại
+        self.assertEqual(t["status"], "failed")
+        self.assertIn("Đăng nhập", t["messages"][-1]["text"])
+        self._turn(t, e401)                                                         # yêu cầu mới: lại được thử 1 lần
+        self.assertEqual(t["status"], "queued")
+        t2, _ = self._task("AU2")
+        self._turn(t2, "Lỗi khác: exit 1")                                          # lỗi thường: như cũ
+        self.assertEqual(t2["status"], "failed")
+        self.assertEqual(t2["messages"][-1]["text"], "Lỗi khác: exit 1")
+
+
 if __name__ == "__main__":
     unittest.main()

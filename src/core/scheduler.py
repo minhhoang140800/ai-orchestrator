@@ -294,7 +294,7 @@ def start_run(t):
     try:
         proc = subprocess.Popen(args, cwd=str(d), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                env=dict(os.environ, AIO_INPUT=str(tdir(t) / "input"), AIO_MODE="code" if code else t.get("mode", "balanced"),
+                                env=dict(os.environ, AIO_INPUT=str(tdir(t) / "input"), AIO_WORK=str(d), AIO_MODE="code" if code else t.get("mode", "balanced"),
                                          AIO_HARD="1" if t.pop("_hard", False) else "",
                                          AIO_WATCH="1" if judge_on(t) else "0",     # worker biết Giám sát bật/tắt (tắt: không gắn tiêu chí)
                                          AIO_SOLO="1" if (LOW_SPEC or norm_mode(t.get("mode")) == "eco" or free_setup()) else "",   # 1 worker một lúc (ép bằng mã)
@@ -352,7 +352,7 @@ def too_wide(p):
     return len(p.parts) <= 1 or p.parent == Path("/Volumes") or p == home or p in home.parents
 
 
-def path_in_text(text, avoid=None):
+def path_in_text(text, avoid=None, all_=False):
     """Thư mục người dùng/Claude nêu trong câu trả lời (vd export vào chỗ khác thư mục mặc định, kể cả ổ mạng \\\\server\\share).
     avoid: thư mục kết quả mặc định của task -> ưu tiên đường dẫn NẰM NGOÀI nó (nơi người dùng chỉ định)."""
     root = r"(?:[A-Za-z]:[\\/]|\\\\[^\\/\s`*\"<>|]+[\\/]|/Users/|/Volumes/|/home/|~/)"   # Windows (C:\..., \\server\share), Mac
@@ -365,6 +365,7 @@ def path_in_text(text, avoid=None):
                 break
             p = Path(os.path.expanduser(c.rstrip(" .,;:")))
             if p.exists():
+                raw = p                      # all_: giữ nguyên file/thư mục được nêu (chuyển đúng file, không cả thư mục cha)
                 p = p if p.is_dir() else p.parent
                 try:
                     rp = p.resolve()
@@ -372,9 +373,11 @@ def path_in_text(text, avoid=None):
                     break
                 if too_wide(rp):
                     break                    # quá rộng (ổ đĩa, thư mục người dùng): quét sẽ rất chậm -> bỏ
-                found.append(p)
+                found.append(raw if all_ else p)
                 break
             c = c[:-1]
+    if all_:
+        return found
     if avoid is not None:
         try:
             av = Path(avoid).resolve()
@@ -433,6 +436,66 @@ def new_files(t, since, text=""):
         if fs:
             return fs[:30], str(d)
     return [], ""
+
+
+AUTH_RE = re.compile(r"oauth access token has expired|failed to authenticate|authentication_error|"
+                     r"invalid authentication credentials|please run /login", re.I)   # Claude CLI: phiên đăng nhập hết hạn / hỏng
+SCRATCH_KEEP = {"work", "tasks", "rules", "backup"}     # thư mục nội bộ của .work (worker đã tự xuất sản phẩm), không chuyển
+
+
+def _free_name(p):
+    """Tên chưa có ở đích (đã có file/thư mục cùng tên, vd worker vừa xuất) -> thêm _2, _3: không ghi đè, không lồng thư mục."""
+    n = 2
+    q = p
+    while q.exists():
+        q = p.with_name(f"{p.stem}_{n}{p.suffix}")
+        n += 1
+    return q
+
+
+def rescue_scratch(t, *texts):
+    """Câu trả lời chỉ tới file/thư mục sản phẩm nằm trong nháp .work (bị xoá khi task xong): chuyển sang OUTPUT/<nhóm> của
+    lượt và sửa đường dẫn trong mọi đoạn chữ truyền vào (v15.6: 3 playable mất vì nằm ở .work/Playable-toi-uu).
+    Nêu 1 file -> chỉ chuyển file đó; nêu thư mục -> chuyển cả thư mục; nhiều đường dẫn -> xử lý hết. Trả về list đoạn chữ."""
+    texts = list(texts)
+    if not CFG.get("output") or not t.get("folder") or t.get("legacy"):
+        return texts
+    try:
+        w = wdir(t).resolve()
+        if w != (out_dir(t) / ".work").resolve():
+            return texts
+        hits = [(d, d.resolve()) for d in path_in_text(chr(10).join(texts), all_=True)]
+    except OSError:
+        return texts
+    done, rep = [], []
+    for d, rd in sorted(hits, key=lambda x: len(x[1].parts)):      # thư mục cha trước: mục con đã đi cùng thì bỏ qua
+        if w not in rd.parents or rd.relative_to(w).parts[0] in SCRATCH_KEEP or any(x == rd or x in rd.parents for x in done):
+            continue
+        try:
+            if rd.is_dir():
+                kids = list(rd.iterdir())
+                if not kids:
+                    continue
+                dst = group_dir(wdir(t), safe_name(rd.name, 40))
+                for f in kids:
+                    shutil.move(str(f), str(_free_name(dst / f.name)))
+                rd.rmdir()
+            elif rd.is_file():
+                dst = _free_name(group_dir(wdir(t), safe_name(rd.stem, 40)) / rd.name)
+                shutil.move(str(rd), str(dst))
+            else:
+                continue
+        except OSError as e:
+            dlog(f"rescue_scratch {t.get('id')} {rd}: {e}")
+            continue
+        done.append(rd)
+        rep += [(s_, str(dst)) for s_ in {str(d), str(rd), str(d).replace("\\", "/"), str(rd).replace("\\", "/")}]
+    rep.sort(key=lambda x: -len(x[0]))
+    for k, x in enumerate(texts):
+        for a_, b_ in rep:
+            x = x.replace(a_, b_)
+        texts[k] = x
+    return texts
 
 
 def product_dir(t, fs, fd):
@@ -588,6 +651,7 @@ def watch(t, p, nxt):
             if rt and qt not in rt:              # có câu trả lời + câu hỏi: hiện CẢ HAI, bỏ phần lựa chọn / câu hỏi cuối trùng
                 rt = strip_ask(rt)               # với question.md (trước đây bị lặp 2 lần và mất nút bấm)
                 qt = (rt + "\n\n" + qt) if rt else qt
+            qt, q_only = rescue_scratch(t, qt, q_only)   # sản phẩm lỡ nằm trong nháp .work -> chuyển sang OUTPUT trước khi quét
             fs, fd = new_files(t, since, qt)
             turn_check(t, work(t))
             tmsg(t, "claude", qt, kind="question", q=q_only, files=fs, dir=fd, odir=product_dir(t, fs, fd))
@@ -596,6 +660,7 @@ def watch(t, p, nxt):
             t["status"] = "done"
             t["finished"] = now()
             rt = (result.get("result") or "Xong.").strip()
+            rt, = rescue_scratch(t, rt)
             fs, fd = new_files(t, since, rt)
             # câu hỏi cuối câu trả lời (không qua question.md): chỉ là chữ - KHÔNG chuyển "Chờ bạn trả lời", không thông báo,
             # không nút bấm. Nút A/B chỉ dành cho câu hỏi ngắt giữa chừng (question.md).
@@ -622,6 +687,18 @@ def watch(t, p, nxt):
                 t["next"] = {"kind": "resume"}
                 hh = datetime.datetime.fromtimestamp(lm["until"]).strftime("%H:%M")
                 tmsg(t, "claude", f"{'Claude' if pm == 'claude' else 'ChatGPT'} hết hạn mức. Tự chạy tiếp lúc **{hh}**{'' if lm['known'] else ' (ước tính, thử lại mỗi 30 phút)'}.", kind="error")
+            elif pm == "claude" and AUTH_RE.search(msg[-1500:] + chr(10) + err[-1500:]) and not nxt.get("auth_retry"):
+                # phiên đăng nhập hết hạn: thường do nhiều phiên Claude cùng làm mới token một lúc, CLI tự nạp lại sau vài giây
+                # -> chạy lại đúng lượt này 1 lần sau 20 giây, không làm phiền người dùng
+                end_work(t, "interrupted")
+                t["status"] = "queued"
+                t["hold_until"] = time.time() + 20
+                t["next"] = {**nxt, "auth_retry": 1}      # đánh dấu theo lượt: lượt sau (yêu cầu mới) lại được thử 1 lần
+            elif pm == "claude" and AUTH_RE.search(msg[-1500:] + chr(10) + err[-1500:]):
+                end_work(t, "failed")
+                t["status"] = "failed"
+                tmsg(t, "claude", "Phiên đăng nhập Claude đã hết hạn. Vào **Cài đặt**, ở dòng Claude bấm **Đăng nhập** (hoặc **Đổi tài khoản**) "
+                     "rồi đăng nhập lại, xong gửi lại tin nhắn.\n\nLỗi gốc: " + msg.strip()[-200:], kind="error")
             else:
                 end_work(t, "failed")
                 t["status"] = "failed"
