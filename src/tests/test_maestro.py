@@ -1894,7 +1894,7 @@ class V158(unittest.TestCase):
             log.unlink()
         log.mkdir(parents=True, exist_ok=True)                                     # giả lập file log bị khoá (unlink lỗi)
         NS["wjson"](data / "remote.json", {"pid": 111, "url": "https://old-dead.trycloudflare.com"})
-        killed, real_run = [], NS["subprocess"].run
+        killed, real_run, pubs = [], NS["subprocess"].run, []
 
         spawns = []
 
@@ -1909,7 +1909,8 @@ class V158(unittest.TestCase):
         keys = ("remote_server", "remote_alive", "remote_kill", "remote_orphans", "cf_download", "remote_publish")
         old = {k: NS[k] for k in keys}
         NS.update(remote_server=lambda: True, remote_alive=lambda u: False, remote_kill=lambda p: killed.append(p),
-                  remote_orphans=lambda: [333], cf_download=lambda: Path("cloudflared.exe"), remote_publish=lambda: None)
+                  remote_orphans=lambda: [333], cf_download=lambda: Path("cloudflared.exe"),
+                  remote_publish=lambda msg=None: pubs.append(msg or NS["REMOTE"]["url"]))
         NS["subprocess"].run = fake_run
         try:
             NS["remote_start"]()
@@ -1921,6 +1922,7 @@ class V158(unittest.TestCase):
         self.assertEqual(NS["REMOTE"]["url"], "https://new-link-abc.trycloudflare.com")
         self.assertIn(111, killed)                                                 # tiến trình ghi trong remote.json
         self.assertIn(333, killed)                                                 # tiến trình mồ côi
+        self.assertEqual(pubs, ["starting", "https://new-link-abc.trycloudflare.com"])   # báo đang tạo trước, link mới sau
         self.assertEqual(len(spawns), 2)                                           # lỗi xin link -> thử lại ngay, không nhận nhầm địa chỉ API
         self.assertIn(222, killed)
         self.assertEqual(NS["rjson"](data / "remote.json")["url"], "https://new-link-abc.trycloudflare.com")

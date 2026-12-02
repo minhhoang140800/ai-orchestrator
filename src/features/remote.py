@@ -67,13 +67,15 @@ def remote_link():
     return f"{MOBILE_PAGE}#t={remote_topic()}&k={remote_key()}"
 
 
-def remote_publish():
-    """Báo link hiện tại lên kênh (tin trên ntfy.sh hết hạn sau 12 giờ -> báo lại định kỳ)."""
+def remote_publish(msg=None):
+    """Báo link hiện tại lên kênh (tin trên ntfy.sh hết hạn sau 12 giờ -> báo lại định kỳ). msg="starting": báo đang tạo link
+    mới -> trang chuyển tiếp chờ link mới thay vì đưa máy khác tới link cũ đã chết (Cloudflare lỗi 1033, v16.1)."""
     import urllib.request
-    if not REMOTE["url"]:
+    body = msg or REMOTE["url"]
+    if not body:
         return
     try:
-        urllib.request.urlopen(urllib.request.Request(NTFY + remote_topic(), data=REMOTE["url"].encode(),
+        urllib.request.urlopen(urllib.request.Request(NTFY + remote_topic(), data=body.encode(),
                                                       headers={"User-Agent": "maestro", "Cache": "yes"}), timeout=20).read()
         REMOTE["pub"] = time.time()
     except Exception as e:
@@ -190,6 +192,7 @@ def remote_start():
                 return
             remote_kill(st.get("pid"))
             remote_kill_all()                                   # cloudflared mồ côi (mất pid) vẫn giữ file log
+            remote_publish("starting")                          # link cũ (nếu có) đã chết: trang chuyển tiếp chờ link mới
             exe = cf_download()
             REMOTE["msg"] = "Đang tạo link…"
             log = DATA / "cloudflared.log"
