@@ -1925,6 +1925,31 @@ class V158(unittest.TestCase):
         self.assertIn(222, killed)
         self.assertEqual(NS["rjson"](data / "remote.json")["url"], "https://new-link-abc.trycloudflare.com")
 
+    def test_alive_when_dns_filtered(self):
+        import socket
+        import urllib.error
+        data, url = NS["DATA"], "https://yield-abc.trycloudflare.com"
+        NS["wjson"](data / "remote.json", {"pid": 24200, "url": url})
+        (data / "cloudflared.log").write_text(f'{{"message":"Visit it at {url}"}}\n{{"message":"Registered tunnel connection"}}\n',
+                                              encoding="utf-8")
+        import urllib.request as ur
+        old_open, old_orph = ur.urlopen, NS["remote_orphans"]
+
+        def dns_fail(*a, **k):
+            raise urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
+        ur.urlopen = dns_fail
+        try:
+            NS["remote_orphans"] = lambda: [24200]
+            self.assertTrue(NS["remote_alive"](url))                               # DNS công ty chặn: cloudflared vẫn chạy -> còn sống
+            NS["remote_orphans"] = lambda: []
+            self.assertFalse(NS["remote_alive"](url))                              # cloudflared đã chết -> chết thật
+            ur.urlopen = lambda *a, **k: (_ for _ in ()).throw(urllib.error.URLError(ConnectionRefusedError()))
+            NS["remote_orphans"] = lambda: [24200]
+            self.assertFalse(NS["remote_alive"](url))                              # lỗi khác DNS: như cũ
+        finally:
+            ur.urlopen, NS["remote_orphans"] = old_open, old_orph
+            (data / "cloudflared.log").unlink(missing_ok=True)
+
     def test_watch_keeps_pid_file(self):
         src = (SRC / "features" / "remote.py").read_text(encoding="utf-8")
         body = src.split("def remote_watch", 1)[1].split("\ndef ", 1)[0]

@@ -88,12 +88,30 @@ def remote_ok(cookie):
 
 
 def remote_alive(url):
+    """Link còn sống. Mạng có DNS lọc (vd Cisco Umbrella ở công ty) không tra được *.trycloudflare.com trên chính máy này
+    -> không được coi là chết (v15.10: trước đây app tạo link mới liên tục): xét cloudflared còn chạy + đã nối Cloudflare."""
+    import socket
+    import urllib.error
     import urllib.request
     try:
         r = urllib.request.urlopen(urllib.request.Request(url + "/remote-ping", headers={"User-Agent": "maestro"}), timeout=8)
         return b"maestro-remote" in r.read(100)
+    except urllib.error.URLError as e:
+        if isinstance(getattr(e, "reason", None), socket.gaierror):
+            return remote_local_ok(url)
+        return False
     except Exception:
         return False
+
+
+def remote_local_ok(url):
+    """cloudflared của link này còn chạy và log đã báo nối được Cloudflare (không cần tra DNS trên máy này)."""
+    st = rjson(DATA / "remote.json", {}) or {}
+    if st.get("url") != url or int(st.get("pid") or 0) not in remote_orphans():
+        return False
+    logs = sorted(DATA.glob("cloudflared*.log"), key=lambda f: f.stat().st_mtime)
+    txt = logs[-1].read_text(encoding="utf-8", errors="replace") if logs else ""
+    return url in txt and "Registered tunnel connection" in txt
 
 
 def remote_kill(pid):
