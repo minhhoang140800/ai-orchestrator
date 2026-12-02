@@ -8,14 +8,22 @@
 // của máy tính từ kênh ntfy.sh rồi chuyển sang. Mã (k) nằm sau dấu # nên không gửi lên máy chủ nào ngoài máy tính của bạn.
 const p = new URLSearchParams(location.hash.slice(1)), t = p.get("t") || "", k = p.get("k") || "", m = document.getElementById("m");
 function fail(s) { m.innerHTML = s; document.getElementById("r").hidden = false; }
+// Máy tính có thể đang tạo kết nối (vừa bật, vừa cập nhật, Cloudflare chậm): tự hỏi lại mỗi 10 giây trong 3 phút.
+async function link() {
+  const r = await fetch("https://ntfy.sh/" + t + "/json?poll=1&since=latest", { cache: "no-store" });
+  const last = (await r.text()).trim().split("\n").filter(Boolean).pop();
+  const u = last ? (JSON.parse(last).message || "").trim() : "";
+  return /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u) ? u : "";
+}
 (async () => {
   if (!/^[A-Za-z0-9_-]{10,64}$/.test(t) || !k) return fail("Link không đúng. Quét lại mã QR trong Maestro trên máy tính.");
-  try {
-    const r = await fetch("https://ntfy.sh/" + t + "/json?poll=1&since=latest", { cache: "no-store" });
-    const last = (await r.text()).trim().split("\n").filter(Boolean).pop();
-    const u = last ? (JSON.parse(last).message || "").trim() : "";
-    if (!/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(u)) throw 0;
-    location.replace(u + "/?k=" + encodeURIComponent(k));
-  } catch (e) { fail("Chưa kết nối được máy tính.<br>Kiểm tra máy tính đang bật và Maestro đang mở."); }
+  for (let i = 0; i < 18; i++) {
+    let u = "";
+    try { u = await link(); } catch (e) {}
+    if (u) return location.replace(u + "/?k=" + encodeURIComponent(k));
+    m.textContent = "Đang chờ máy tính tạo kết nối… (tự thử lại, " + (i + 1) + "/18)";
+    await new Promise(res => setTimeout(res, 10000));
+  }
+  fail("Chưa kết nối được máy tính.<br>Kiểm tra máy tính đang bật và Maestro đang mở.");
 })();
 </script></body></html>
