@@ -95,6 +95,9 @@ def remote_alive(url):
     import socket
     import urllib.error
     import urllib.request
+    rd = remote_ready()                       # v16.2: hỏi thẳng cloudflared trên máy, không đi vòng qua mạng (công ty chặn)
+    if rd != "gone":
+        return rd == "ok"
     try:
         r = urllib.request.urlopen(urllib.request.Request(url + "/remote-ping", headers={"User-Agent": "maestro"}), timeout=8)
         return b"maestro-remote" in r.read(100)
@@ -161,6 +164,94 @@ def remote_kill_all():
         remote_kill(pid)
 
 
+METRICS = f"127.0.0.1:{REMOTE_PORT + 1}"     # cloudflared báo trạng thái ở đây (/ready): không cần ra Internet để kiểm tra
+
+
+def _cf_detach(cmd):
+    """Chạy cloudflared qua tiến trình trung gian: tách khỏi app -> app cập nhật/khởi động lại vẫn giữ link. Trả pid."""
+    flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
+    p = subprocess.run([sys.executable, "-c", "import subprocess,sys,os;print(subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
+                        "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt').pid)",
+                        str(flags), *cmd], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
+    return int((p.stdout or "0").strip() or 0)
+
+
+def cf_spawn_native(exe, log, wait=45):
+    """Cách gốc: cloudflared tự xin link. Trả (url, pid, lý do lỗi)."""
+    pid = _cf_detach([str(exe), "tunnel", "--no-autoupdate", "--metrics", METRICS, "--logfile", str(log),
+                      "--url", f"http://127.0.0.1:{REMOTE_PORT}"])
+    for _ in range(wait):
+        time.sleep(1)
+        txt = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+        m = re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", txt)   # bỏ địa chỉ API trong thông báo lỗi
+        if m:
+            return m.group(0), pid, ""
+        if "failed to request quick tunnel" in txt.lower():
+            return "", pid, "Cloudflare từ chối/lỗi mạng"
+    return "", pid, f"quá {wait} giây"
+
+
+def cf_spawn_creds(exe, log, wait=30):
+    """Cách dự phòng (v16.2): Python xin link (cùng lời gọi cloudflared dùng), cloudflared chỉ chạy kết nối. Mạng công ty
+    có thiết bị soi TLS làm lời xin link của cloudflared hay lỗi "tls: server did not echo the legacy session ID", Python thì qua."""
+    import urllib.request
+    try:
+        r = urllib.request.urlopen(urllib.request.Request("https://api.trycloudflare.com/tunnel", data=b"", method="POST",
+                                                          headers={"User-Agent": "cloudflared", "Content-Type": "application/json"}),
+                                   timeout=30)
+        res = (json.loads(r.read()) or {}).get("result") or {}
+        host, tid = res["hostname"], res["id"]
+        cred = DATA / "quick_tunnel.json"
+        wjson(cred, {"AccountTag": res["account_tag"], "TunnelSecret": res["secret"], "TunnelID": tid})
+    except Exception as e:
+        return "", 0, f"Python xin link lỗi: {str(e)[:120]}"
+    pid = _cf_detach([str(exe), "tunnel", "--no-autoupdate", "--metrics", METRICS, "--logfile", str(log), "run",
+                      "--credentials-file", str(cred), "--url", f"http://127.0.0.1:{REMOTE_PORT}", tid])
+    for _ in range(wait):
+        time.sleep(1)
+        if remote_ready() == "ok":
+            return "https://" + host, pid, ""
+    return "", pid, f"chưa nối được Cloudflare sau {wait} giây"
+
+
+def remote_ready():
+    """Trạng thái kết nối của cloudflared trên máy này: "ok" (đã nối Cloudflare), "down" (đang chạy, chưa/mất nối, vd máy vừa
+    ngủ dậy - cloudflared tự nối lại), "gone" (không có cloudflared nào báo trạng thái)."""
+    import urllib.error
+    import urllib.request
+    try:
+        urllib.request.urlopen("http://" + METRICS + "/ready", timeout=4).read(200)
+        return "ok"
+    except urllib.error.HTTPError:
+        return "down"
+    except Exception:
+        return "gone"
+
+
+KEEP_AWAKE = {"on": False, "proc": None}
+
+
+def keep_awake(on):
+    """Đang bật dùng trên máy khác/điện thoại: giữ máy không ngủ (màn hình vẫn tắt/screen saver bình thường) - máy ngủ thì
+    kết nối mất, máy khác không vào được. Tắt -> trả lại chế độ ngủ như cũ. Windows: gọi từ luồng sống lâu (remote_watch)."""
+    if on == KEEP_AWAKE["on"]:
+        return
+    KEEP_AWAKE["on"] = on
+    try:
+        if IS_WIN:
+            import ctypes
+            ES_CONTINUOUS, ES_SYSTEM_REQUIRED = 0x80000000, 0x00000001
+            ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS | (ES_SYSTEM_REQUIRED if on else 0))
+        elif IS_MAC:
+            if on and not KEEP_AWAKE["proc"]:
+                KEEP_AWAKE["proc"] = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())])
+            elif not on and KEEP_AWAKE["proc"]:
+                KEEP_AWAKE["proc"].terminate()
+                KEEP_AWAKE["proc"] = None
+    except Exception as e:
+        dlog(f"keep_awake: {e}")
+
+
 def remote_server():
     """Cổng cho điện thoại (127.0.0.1:REMOTE_PORT, chỉ cloudflared trên máy này nối vào)."""
     if _rsrv:
@@ -200,11 +291,8 @@ def remote_start():
                 log.unlink(missing_ok=True)
             except OSError:                                     # vẫn bị khoá: ghi log mới, không kẹt bật lại mãi
                 log = DATA / f"cloudflared-{int(time.time())}.log"
-            flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
-            cmd = [str(exe), "tunnel", "--no-autoupdate", "--logfile", str(log), "--url", f"http://127.0.0.1:{REMOTE_PORT}"]
-            # qua tiến trình trung gian: cloudflared chạy tách khỏi app -> app cập nhật/khởi động lại vẫn giữ link
             url, pid = "", 0
-            for att in range(4):              # Cloudflare/mạng chập chờn: cloudflared báo lỗi xin link rồi thoát -> thử lại ngay
+            for att in range(4):              # Cloudflare/mạng chập chờn: thử lại ngay, xen kẽ 2 cách xin link
                 if att:
                     REMOTE["msg"] = f"Đang tạo link… (thử lại {att + 1}/4)"
                     time.sleep(3)
@@ -212,25 +300,11 @@ def remote_start():
                         log.unlink(missing_ok=True)
                     except OSError:
                         log = DATA / f"cloudflared-{int(time.time())}.log"
-                    cmd[cmd.index("--logfile") + 1] = str(log)
-                p = subprocess.run([sys.executable, "-c", "import subprocess,sys,os;print(subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
-                                    "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt').pid)",
-                                    str(flags), *cmd], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
-                pid = int((p.stdout or "0").strip() or 0)
-                failed = False
-                for _ in range(60):
-                    time.sleep(1)
-                    txt = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-                    m = re.search(r"https://(?!api\.)[a-z0-9-]+\.trycloudflare\.com", txt)   # bỏ địa chỉ API trong thông báo lỗi
-                    if m:
-                        url = m.group(0)
-                        break
-                    if "failed to request quick tunnel" in txt.lower():
-                        failed = True
-                        break
+                url, pid, why = (cf_spawn_native if att % 2 == 0 else cf_spawn_creds)(exe, log)
                 if url:
+                    dlog(f"remote_start: có link (lần {att + 1}, {'cloudflared' if att % 2 == 0 else 'Python xin link'})")
                     break
-                dlog(f"remote_start: lần {att + 1} chưa có link ({'Cloudflare từ chối/lỗi mạng' if failed else 'quá 60 giây'})")
+                dlog(f"remote_start: lần {att + 1} chưa có link ({why})")
                 remote_kill(pid)
             if not url:
                 raise RuntimeError("Không tạo được link (kiểm tra mạng Internet rồi bật lại)")
@@ -252,14 +326,25 @@ def remote_stop():
 
 
 def remote_watch():
-    """Bật sẵn khi mở app; kết nối rớt (mất mạng, máy ngủ dậy) -> tự tạo lại."""
+    """Bật sẵn khi mở app; kết nối rớt hẳn -> tự tạo lại. Mất nối tạm (máy ngủ dậy, mạng chập) thì cloudflared tự nối lại
+    cùng link: chờ tới 5 phút mới tạo link mới (v16.2: trước đây 2 lần kiểm tra lỗi là tạo lại, link đổi liên tục)."""
+    bad = 0.0
     while True:
+        keep_awake(bool(CFG.get("remote_on")))
         if CFG.get("remote_on"):
-            if REMOTE["state"] in ("off", "error") or (REMOTE["state"] == "on" and
-                                                         not any(remote_alive(REMOTE["url"]) for _ in range(2))):
-                remote_start()               # remote.json giữ lại: remote_start cần pid cũ để dừng đúng tiến trình
-            elif REMOTE["state"] == "on" and time.time() - REMOTE.get("pub", 0) > 3 * 3600:
-                remote_publish()
+            if REMOTE["state"] in ("off", "error"):
+                bad = 0.0
+                remote_start()
+            elif REMOTE["state"] == "on":
+                if any(remote_alive(REMOTE["url"]) for _ in range(2)):
+                    bad = 0.0
+                    if time.time() - REMOTE.get("pub", 0) > 3 * 3600:
+                        remote_publish()
+                else:
+                    bad = bad or time.time()
+                    if remote_ready() == "gone" or time.time() - bad > 300:
+                        bad = 0.0
+                        remote_start()       # remote.json giữ lại: remote_start cần pid cũ để dừng đúng tiến trình
         time.sleep(60)
 
 

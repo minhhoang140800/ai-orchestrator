@@ -1906,10 +1906,12 @@ class V158(unittest.TestCase):
                     if len(spawns) == 1 else "INF https://new-link-abc.trycloudflare.com\n", encoding="utf-8")
                 return subprocess.CompletedProcess(cmd, 0, f"{221 + len(spawns)}\n", "")
             return real_run(cmd, **kw)
-        keys = ("remote_server", "remote_alive", "remote_kill", "remote_orphans", "cf_download", "remote_publish")
+        keys = ("remote_server", "remote_alive", "remote_kill", "remote_orphans", "cf_download", "remote_publish", "cf_spawn_creds")
         old = {k: NS[k] for k in keys}
+        creds = []
         NS.update(remote_server=lambda: True, remote_alive=lambda u: False, remote_kill=lambda p: killed.append(p),
                   remote_orphans=lambda: [333], cf_download=lambda: Path("cloudflared.exe"),
+                  cf_spawn_creds=lambda exe, log: (creds.append(1), ("https://new-link-abc.trycloudflare.com", 223, ""))[1],
                   remote_publish=lambda msg=None: pubs.append(msg or NS["REMOTE"]["url"]))
         NS["subprocess"].run = fake_run
         try:
@@ -1923,8 +1925,9 @@ class V158(unittest.TestCase):
         self.assertIn(111, killed)                                                 # tiến trình ghi trong remote.json
         self.assertIn(333, killed)                                                 # tiến trình mồ côi
         self.assertEqual(pubs, ["starting", "https://new-link-abc.trycloudflare.com"])   # báo đang tạo trước, link mới sau
-        self.assertEqual(len(spawns), 2)                                           # lỗi xin link -> thử lại ngay, không nhận nhầm địa chỉ API
-        self.assertIn(222, killed)
+        self.assertEqual((len(spawns), len(creds)), (1, 1))                        # cloudflared lỗi xin link -> thử ngay cách Python xin link
+        self.assertIn(222, killed)                                                 # không nhận nhầm địa chỉ API làm link
+        self.assertEqual(NS["rjson"](data / "remote.json")["pid"], 223)
         self.assertEqual(NS["rjson"](data / "remote.json")["url"], "https://new-link-abc.trycloudflare.com")
 
     def test_alive_when_dns_filtered(self):
@@ -1940,6 +1943,8 @@ class V158(unittest.TestCase):
         def dns_fail(*a, **k):
             raise urllib.error.URLError(socket.gaierror(11001, "getaddrinfo failed"))
         ur.urlopen = dns_fail
+        old_ready = NS["remote_ready"]
+        NS["remote_ready"] = lambda: "gone"                                        # cloudflared bản cũ (không có /ready)
         try:
             NS["remote_orphans"] = lambda: [24200]
             self.assertTrue(NS["remote_alive"](url))                               # DNS công ty chặn: cloudflared vẫn chạy -> còn sống
@@ -1949,8 +1954,41 @@ class V158(unittest.TestCase):
             NS["remote_orphans"] = lambda: [24200]
             self.assertFalse(NS["remote_alive"](url))                              # lỗi khác DNS: như cũ
         finally:
-            ur.urlopen, NS["remote_orphans"] = old_open, old_orph
+            ur.urlopen, NS["remote_orphans"], NS["remote_ready"] = old_open, old_orph, old_ready
             (data / "cloudflared.log").unlink(missing_ok=True)
+
+    def test_alive_uses_local_ready(self):
+        import urllib.request as ur
+        old_open, old_ready = ur.urlopen, NS["remote_ready"]
+        ur.urlopen = lambda *a, **k: (_ for _ in ()).throw(AssertionError("không được đi vòng qua Internet"))
+        try:
+            NS["remote_ready"] = lambda: "ok"
+            self.assertTrue(NS["remote_alive"]("https://x.trycloudflare.com"))
+            NS["remote_ready"] = lambda: "down"                                    # mất nối tạm (máy vừa ngủ dậy)
+            self.assertFalse(NS["remote_alive"]("https://x.trycloudflare.com"))
+        finally:
+            ur.urlopen, NS["remote_ready"] = old_open, old_ready
+        src = (SRC / "features" / "remote.py").read_text(encoding="utf-8")
+        body = src.split("def remote_watch", 1)[1].split("\ndef ", 1)[0]
+        self.assertIn("> 300", body)                                               # chờ 5 phút trước khi tạo link mới
+        self.assertIn("keep_awake(", body)
+
+    def test_keep_awake_toggle(self):
+        calls = []
+        if NS["IS_WIN"]:
+            import ctypes
+            real = ctypes.windll.kernel32.SetThreadExecutionState
+            ctypes.windll.kernel32.SetThreadExecutionState = lambda f: calls.append(f) or 1
+        try:
+            NS["KEEP_AWAKE"]["on"] = False
+            NS["keep_awake"](True)
+            NS["keep_awake"](True)                                                 # gọi lặp: không gọi lại hệ điều hành
+            NS["keep_awake"](False)
+        finally:
+            if NS["IS_WIN"]:
+                ctypes.windll.kernel32.SetThreadExecutionState = real
+        if NS["IS_WIN"]:
+            self.assertEqual(calls, [0x80000001, 0x80000000])
 
     def test_watch_keeps_pid_file(self):
         src = (SRC / "features" / "remote.py").read_text(encoding="utf-8")
