@@ -226,7 +226,7 @@ file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điề
 - Kết quả: work/<ID>/vN/status.json (export_dir, files). Sửa: giao lại cùng --out. Model và thời gian chờ: app tự lo.
 - Worker lỗi: app không tự chuyển worker; bạn quyết giao bên kia hay tự làm. Hết lượt: chuyển bên kia, hoặc ghi
   tasks/resume_at.txt (dòng 1: giờ HH:MM; các dòng sau: việc làm tiếp) rồi kết thúc lượt, app tự gọi lại đúng giờ.
-  Không viết vòng lặp sleep / chờ ngầm.
+  Không viết vòng lặp sleep / chờ ngầm; không chạy lệnh nền (run_in_background) rồi kết thúc lượt (hết lượt lệnh nền bị dừng): chờ lâu (CI/GitHub Actions) thì hẹn giờ qua resume_at.txt.
 {workers_md(t, py, app, on)}
 
 {nghiem_thu}

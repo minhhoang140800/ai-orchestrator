@@ -1996,5 +1996,70 @@ class V158(unittest.TestCase):
         self.assertNotIn("unlink", body)                                           # không xoá remote.json trước khi dừng tiến trình cũ
 
 
+class V163(unittest.TestCase):
+    """16.3: Claude kết thúc lượt mà không làm/không trả lời (sau thông báo lệnh nền cũ: "No response requested.")
+    -> app chạy lại đúng yêu cầu 1 lần thay vì hiện "Xong." rỗng."""
+
+    def _turn(self, t, result, nxt):
+        NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=[])
+        t["status"] = "running"
+        ev = json.dumps({"type": "result", "is_error": False, "result": result})
+        p = subprocess.Popen([sys.executable, "-c", f"print({ev!r})"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8")
+        NS["watch"](t, p, nxt)
+
+    def test_empty_reply_reruns_once(self):
+        t = {"id": "ER1", "text": "x", "mode": "code", "kind": "code", "folder": "16 - ER1", "pm": "claude", "messages": [],
+             "session_started": True}
+        NS["TASKS"]["ER1"] = t
+        NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        try:
+            ask = {"kind": "followup", "text": "bản 1.5 bỏ add in parcel"}
+            self._turn(t, "No response requested.", ask)
+            self.assertEqual(t["status"], "queued")
+            self.assertEqual(t["next"]["empty_retry"], 1)
+            self.assertTrue(t["next"]["text"].endswith("bản 1.5 bỏ add in parcel"))
+            self.assertFalse(any(m.get("role") == "claude" for m in t["messages"]))       # không hiện "Xong." rỗng
+            self.assertIn("không làm lại phần đã xong", t["next"]["text"])
+            nx = t.pop("next")
+            self.assertIn("bản 1.5 bỏ add in parcel", NS["_build_prompt"](t, nx))          # lời nhắc thật có cả yêu cầu + lời dặn
+            self._turn(t, "", nx)                                                          # lần 2 vẫn rỗng: báo lỗi, không lặp
+            self.assertEqual(t["status"], "failed")
+            self.assertIn("Tiếp tục", t["messages"][-1]["text"])
+            self._turn(t, "Xong.", {"kind": "followup", "text": "đổi màu nút"})            # "Xong." thật sau khi làm: giữ như cũ
+            self.assertEqual((t["status"], t["messages"][-1]["text"]), ("done", "Xong."))
+            self._turn(t, "Đã build bản 1.5.", {"kind": "followup", "text": "build"})       # trả lời thật: như cũ
+            self.assertEqual(t["messages"][-1]["text"], "Đã build bản 1.5.")
+        finally:
+            NS["TASKS"].pop("ER1", None)
+
+    def test_empty_reply_keeps_redirect_and_timer(self):
+        t = {"id": "ER3", "text": "x", "mode": "code", "kind": "code", "folder": "16 - ER3", "pm": "claude", "messages": [],
+             "session_started": True}
+        NS["TASKS"]["ER3"] = t
+        w = NS["wdir"](t)
+        (w / "tasks").mkdir(parents=True, exist_ok=True)
+        try:
+            t["_redirect"] = {"text": "thêm nút xanh", "files": ["a.png"]}                 # tin gửi thêm đúng lúc trả lời rỗng
+            self._turn(t, "No response requested.", {"kind": "followup", "text": "bản 1.5"})
+            self.assertEqual(t["status"], "queued")
+            self.assertTrue(t["next"]["text"].endswith("bản 1.5\n\nthêm nút xanh"))
+            self.assertEqual(t["next"]["files"], ["a.png"])
+            t.pop("next")
+            hh = time.strftime("%H:%M", time.localtime(time.time() + 3600))
+            (w / "tasks" / "resume_at.txt").write_text(hh + "\nchờ Actions build", encoding="utf-8")
+            self._turn(t, "", {"kind": "followup", "text": "build"})                       # đã hẹn giờ: giữ giờ hẹn, không chạy lại
+            self.assertEqual(t["next"]["kind"], "timer")
+            self.assertTrue(t.get("hold_timer"))
+        finally:
+            NS["TASKS"].pop("ER3", None)
+
+    def test_rule_no_background_then_end(self):
+        t = {"id": "ER2", "text": "x", "mode": "code", "kind": "code", "folder": "16 - ER2", "pdir": tempfile.mkdtemp()}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("không chạy lệnh nền (run_in_background) rồi kết thúc lượt", md)
+
+
 if __name__ == "__main__":
     unittest.main()

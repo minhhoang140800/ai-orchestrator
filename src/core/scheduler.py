@@ -453,6 +453,17 @@ def _free_name(p):
     return q
 
 
+EMPTY_RETRY_NOTE = ("(Lượt trước kết thúc mà chưa trả lời yêu cầu này - có thể do thông báo của lệnh nền cũ đã bị dừng; bỏ qua "
+                    "thông báo đó. Kiểm tra phần đã làm ở lượt trước (nếu có), chỉ làm tiếp phần còn thiếu - không làm lại phần "
+                    "đã xong - rồi trả lời kết quả.)\n\n")
+
+
+def is_empty_reply(text):
+    """Câu trả lời rỗng / chỉ là câu mặc định khi Claude coi tin vừa nhận không phải yêu cầu."""
+    s = (text or "").strip().strip(".").lower()
+    return s in ("", "no response requested")
+
+
 def rescue_scratch(t, *texts):
     """Câu trả lời chỉ tới file/thư mục sản phẩm nằm trong nháp .work (bị xoá khi task xong): chuyển sang OUTPUT/<nhóm> của
     lượt và sửa đường dẫn trong mọi đoạn chữ truyền vào (v15.6: 3 playable mất vì nằm ở .work/Playable-toi-uu).
@@ -655,6 +666,28 @@ def watch(t, p, nxt):
             fs, fd = new_files(t, since, qt)
             turn_check(t, work(t))
             tmsg(t, "claude", qt, kind="question", q=q_only, files=fs, dir=fd, odir=product_dir(t, fs, fd))
+        elif (rc0 == 0 and result and not result.get("is_error") and pm == "claude" and is_empty_reply(result.get("result"))
+              and not (wdir(t) / "tasks" / "resume_at.txt").is_file()):      # Claude đã hẹn giờ làm tiếp: giữ giờ hẹn
+            if nxt.get("empty_retry"):                     # đã chạy lại 1 lần vẫn rỗng: báo rõ, người dùng bấm Tiếp tục/gửi lại
+                end_work(t, "failed")
+                t["status"] = "failed"
+                tmsg(t, "claude", "Claude kết thúc lượt mà không trả lời (đã tự chạy lại 1 lần). Bấm **Tiếp tục** hoặc gửi lại yêu cầu.",
+                     kind="error")
+            else:
+                # Claude kết thúc lượt mà không trả lời (vd mở đầu lượt là thông báo lệnh nền cũ bị dừng -> "No response requested.")
+                # -> chạy lại 1 lần, dặn kiểm phần đã làm (không làm lại 2 lần); không hiện "Xong." rỗng (v16.3: Parcel 3 lần)
+                end_work(t, "interrupted")
+                t["status"] = "queued"
+                text = nxt.get("text") or (t.get("text", "") if nxt.get("kind") in ("start", None) else "")
+                rd = t.get("_redirect")                    # tin gửi thêm đúng lúc này: gộp vào lượt chạy lại, không mất
+                files = list(nxt.get("files") or [])
+                if rd:
+                    text = (text + "\n\n" + rd["text"]).strip()
+                    files += rd.get("files") or []
+                    t["_redirect"] = None
+                t["next"] = {"kind": "followup" if t.get("session_started") else (nxt.get("kind") or "start"),
+                             "text": EMPTY_RETRY_NOTE + text, "files": files, "empty_retry": 1}
+                dlog(f"empty reply {t['id']}: chạy lại yêu cầu")
         elif rc0 == 0 and result and not result.get("is_error"):
             end_work(t, "done")
             t["status"] = "done"
