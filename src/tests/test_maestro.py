@@ -2061,5 +2061,58 @@ class V163(unittest.TestCase):
         self.assertIn("không chạy lệnh nền (run_in_background) rồi kết thúc lượt", md)
 
 
+class V164(unittest.TestCase):
+    """16.4: Claude trả lời đầy đủ giữa lượt, chạy thêm lệnh rồi kết thúc bằng 1 câu ngắn -> app ghép lại, không mất câu trả lời."""
+
+    def _run(self, t, events):
+        time.sleep(0.3)                                                                 # lượt trước xong: app dọn nháp ở nền
+        NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=[])
+        t["status"] = "running"
+        src = "\n".join(json.dumps(e, ensure_ascii=False) for e in events)
+        p = subprocess.Popen([sys.executable, "-c", "import sys;sys.stdout.reconfigure(encoding='utf-8');print(sys.argv[1])", src],
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        NS["watch"](t, p, {"kind": "followup", "text": "rule bắt file của app là gì"})
+
+    def test_answer_mid_turn_is_kept(self):
+        t = {"id": "MR1", "text": "x", "mode": "code", "kind": "code", "folder": "16 - MR1", "pm": "claude", "messages": [],
+             "session_started": True}
+        NS["TASKS"]["MR1"] = t
+        NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        ans = ("Lý do bạn thử mấy file đều không được: Chrome profile bạn đang dùng (Profile 1) vẫn chạy extension cũ, chưa nạp "
+               "lại sau khi Parcel lên 1.6.5. Ở bản cũ, chức năng tự nhận file mặc định tắt, nên Chrome tự tải cả 3 file Drive. "
+               "Cách khắc phục: khởi động lại Chrome.")
+        short = "Tôi đã ghi việc này vào danh sách bản sau (mục 10)."
+        ev = [{"type": "assistant", "message": {"content": [{"type": "text", "text": "Tôi xem log của Parcel."}]}},
+              {"type": "assistant", "message": {"content": [{"type": "text", "text": ans}]}},
+              {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Edit", "input": {"file_path": "docs/a.md"}}]}},
+              {"type": "user", "message": {"content": [{"type": "tool_result", "content": "ok"}]}},
+              {"type": "assistant", "message": {"content": [{"type": "text", "text": short}]}},
+              {"type": "result", "is_error": False, "result": short}]
+        try:
+            self._run(t, ev)
+            out = t["messages"][-1]["text"]
+            self.assertTrue(out.startswith(ans), out)
+            self.assertTrue(out.endswith(short))
+            self.assertNotIn("Tôi xem log", out)                                        # câu dẫn ngắn không bị ghép
+            long_final = ans + " Thêm: bật lại extension trong chrome://extensions."
+            self._run(t, ev[:-1] + [{"type": "result", "is_error": False, "result": long_final}])
+            self.assertEqual(t["messages"][-1]["text"], long_final)                     # câu cuối đã đầy đủ: giữ nguyên
+            n = len(t["messages"])
+            self._run(t, ev[:2] + [{"type": "result", "is_error": False, "result": "No response requested."}])
+            self.assertEqual(t["status"], "queued")                                    # đoạn dài giữa lượt không che lỗi trả lời rỗng
+            self.assertFalse(any(m.get("role") == "claude" for m in t["messages"][n:]))
+            t.pop("next")
+            self._run(t, ev[:2] + [{"type": "result", "is_error": False, "result": '{"issues": []}'}])
+            self.assertEqual(t["messages"][-1]["text"], '{"issues": []}')               # JSON: giữ nguyên định dạng
+        finally:
+            NS["TASKS"].pop("MR1", None)
+
+    def test_rule_final_message(self):
+        t = {"id": "MR2", "text": "x", "mode": "balanced", "folder": "16 - MR2"}
+        NS["write_claude_md"](t)
+        self.assertIn("Người dùng chỉ thấy tin CUỐI của lượt", (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -458,6 +458,20 @@ EMPTY_RETRY_NOTE = ("(Lượt trước kết thúc mà chưa trả lời yêu c�
                     "đã xong - rồi trả lời kết quả.)\n\n")
 
 
+def merge_reply(final, texts):
+    """Kết quả CLI chỉ là đoạn chữ CUỐI của lượt. Claude hay trả lời đầy đủ giữa lượt rồi chạy thêm lệnh (ghi chú, sửa file)
+    và kết thúc bằng 1 câu ngắn -> người dùng chỉ thấy câu ngắn (v16.4: hỏi "rule bắt file là gì" nhận "đã ghi vào danh sách").
+    Câu cuối ngắn mà trước đó có đoạn trả lời dài -> ghép đoạn dài gần nhất + câu cuối."""
+    final = (final or "").strip()
+    if len(final) >= 300 or final[:1] in ("{", "[") or final.startswith("```"):   # đã đủ / định dạng chặt (JSON, code): giữ nguyên
+        return final
+    longs = [x.strip() for x in texts if len(x.strip()) >= 200 and x.strip() != final and x.strip() not in final]
+    if not longs:
+        return final
+    body = longs[-1]
+    return (body + ("\n\n" + final if final and final not in body else "")).strip()
+
+
 def is_empty_reply(text):
     """Câu trả lời rỗng / chỉ là câu mặc định khi Claude coi tin vừa nhận không phải yêu cầu."""
     s = (text or "").strip().strip(".").lower()
@@ -574,6 +588,7 @@ def watch(t, p, nxt):
                 kill_tree(p)
                 return
     threading.Thread(target=watchdog, daemon=True).start()
+    texts = []                                 # mọi đoạn chữ Claude viết trong lượt (ghép câu trả lời, xem merge_reply)
     for line in p.stdout:
         act["at"] = time.time()
         raw.write(line)
@@ -594,6 +609,7 @@ def watch(t, p, nxt):
         if typ == "assistant":
             for b in (ev.get("message") or {}).get("content") or []:
                 if b.get("type") == "text" and b.get("text", "").strip():
+                    texts.append(b["text"])
                     step(t, b["text"].strip().split("\n")[0])
                     lo_ = b["text"].lower()
                     if "limit" in lo_ and any(k in lo_ for k in ("approaching", "% of your", "remaining")):
@@ -692,7 +708,7 @@ def watch(t, p, nxt):
             end_work(t, "done")
             t["status"] = "done"
             t["finished"] = now()
-            rt = (result.get("result") or "Xong.").strip()
+            rt = (merge_reply(result.get("result"), texts) if pm == "claude" else result.get("result") or "").strip() or "Xong."
             rt, = rescue_scratch(t, rt)
             fs, fd = new_files(t, since, rt)
             # câu hỏi cuối câu trả lời (không qua question.md): chỉ là chữ - KHÔNG chuyển "Chờ bạn trả lời", không thông báo,

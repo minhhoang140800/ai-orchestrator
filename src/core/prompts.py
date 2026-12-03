@@ -237,7 +237,7 @@ file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điề
 
 ## Hỏi người dùng giữa chừng
 Cần người dùng chọn/duyệt mới làm tiếp được: ghi ./question.md (dòng 1: câu hỏi; mỗi lựa chọn 1 dòng "A - <ngắn gọn>", thêm
-" (đề xuất)" nếu có) rồi dừng lượt; app hiện thành nút bấm. Câu trả lời không chép lại câu hỏi / các lựa chọn (app tự ghép).
+" (đề xuất)" nếu có) rồi dừng lượt; app hiện thành nút bấm. Câu trả lời không chép lại câu hỏi / các lựa chọn (app tự ghép). Người dùng chỉ thấy tin CUỐI của lượt: viết câu trả lời đầy đủ ở tin cuối, sau lệnh cuối cùng.
 
 ## Đọc thêm khi cần (file trong ./rules/)
 {rules_md}
