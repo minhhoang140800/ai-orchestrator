@@ -97,6 +97,39 @@ def worker_slot():
     import atexit
     if os.environ.get("AIO_SOLO") == "1":       # Eco / Free / máy yếu: 1 worker một lúc trong task (ép bằng mã, không viết thành luật)
         _take_lock(Path.cwd() / ".slots", 1)
+    f = _slot_lock()
+    ram_gate(DATA / "slots")
+    return f
+
+
+LAUNCH_GAP = 8          # giây giữa 2 lần mở worker trên máy: RAM đo lần sau đã tính worker vừa mở
+
+
+def ram_gate(d):
+    """Sau khi đã giữ chỗ: RAM trống quá ít (build, trình duyệt...) thì chờ, tối đa RAM_WAIT giây rồi vẫn chạy (không treo task)."""
+    t0 = time.time()
+    g = Path(d) / "launch.ts"
+    while time.time() - t0 < RAM_WAIT:
+        try:
+            gap = LAUNCH_GAP - (time.time() - g.stat().st_mtime)
+        except OSError:
+            gap = 0
+        if gap > 0:
+            time.sleep(min(gap, LAUNCH_GAP))
+            continue
+        free = free_ram_gb()
+        if free is None or free >= MIN_FREE_RAM:
+            break
+        time.sleep(5)
+    try:
+        g.parent.mkdir(parents=True, exist_ok=True)
+        g.write_text(str(time.time()))
+    except OSError:
+        pass
+
+
+def _slot_lock():
+    import atexit
     d = DATA / "slots"
     d.mkdir(parents=True, exist_ok=True)
     n = max(1, MAX_RUNNING * MAX_WORKERS, MAX_PER_TASK)
@@ -176,6 +209,15 @@ if ($w) {
   [void][AIO.W]::SetForegroundWindow($h)
 }
 """
+
+
+def ctypes_drive_remote(drive):
+    """Ổ mạng (map từ máy khác) -> True; không đọc được thì coi là ổ mạng (an toàn)."""
+    try:
+        import ctypes
+        return ctypes.windll.kernel32.GetDriveTypeW(drive.rstrip("\\/") + "\\") in (0, 1, 4)   # không rõ / không có / ổ mạng
+    except Exception:
+        return True
 
 
 def open_path(p, select=""):

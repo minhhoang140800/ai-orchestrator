@@ -2013,6 +2013,9 @@ class V163(unittest.TestCase):
              "session_started": True}
         NS["TASKS"]["ER1"] = t
         NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        old_after = NS["after_turn"]
+        NS["after_turn"] = lambda *a, **k: None      # luồng dọn nháp chạy nền xoá .work giữa 2 lượt test (race, không liên quan)
+        self.addCleanup(NS.__setitem__, "after_turn", old_after)
         try:
             ask = {"kind": "followup", "text": "bản 1.5 bỏ add in parcel"}
             self._turn(t, "No response requested.", ask)
@@ -2112,6 +2115,239 @@ class V164(unittest.TestCase):
         t = {"id": "MR2", "text": "x", "mode": "balanced", "folder": "16 - MR2"}
         NS["write_claude_md"](t)
         self.assertIn("Người dùng chỉ thấy tin CUỐI của lượt", (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8"))
+
+
+class V165(unittest.TestCase):
+    """16.5: nhanh hơn, ít token hơn, máy không đơ; link bấm được; số (1) trên tab hết khi đã xem; bộ nhớ không còn dòng cụt."""
+    GLANCE_S2 = ("Research web: trùng tên \"Glance\" và cách đọc nhiệt độ CPU/GPU trên Windows từ Rust\n\n## Mục tiêu\nXác minh 2 rủi ro.\n\n"
+                 "## Cần trả lời\nA. Trùng tên \"Glance\":\n- Các app nổi tiếng tên Glance.\n- Nhãn hiệu.\n- Gợi ý 5 tên thay thế.\n"
+                 "B. Nhiệt độ:\n- CPU: WMI.\n- GPU: NVML.\nC. Crate Rust: tray-icon.\nD. Phím Print Screen.\n\n## Ràng buộc\n- Không bịa.\n"
+                 "- Tiếng Việt.\n\n## Xong khi\nCó file report.md.")
+
+    def _run_worker(self, task_txt, args=(), files=(), result="Kết quả: OK"):
+        proj = Path(tempfile.mkdtemp()) / "01 - P" / ".work"
+        (proj / "tasks").mkdir(parents=True)
+        (proj / "tasks" / "S1.md").write_text(task_txt, encoding="utf-8")
+        inp = proj.parent / "input"
+        inp.mkdir()
+        for n in files:
+            (inp / n).write_text("x", encoding="utf-8")
+        seen = []
+
+        def fake_run(cmd, cwd, timeout, env=None):
+            seen.append(cmd)
+            (Path(cwd) / "result.md").write_text(result, encoding="utf-8")
+            return 0, "", "", False
+        keys = ("run_limited", "find_bin", "usage_block", "worker_slot")
+        old = {k: NS[k] for k in keys}
+        NS.update(run_limited=fake_run, find_bin=lambda *a: "codex", usage_block=lambda *a, **k: 0, worker_slot=lambda: None)
+        env_old = {k: os.environ.get(k) for k in ("AIO_WCHILD", "AIO_WATCH", "AIO_INPUT")}
+        os.environ.update(AIO_WCHILD="1", AIO_WATCH="0", AIO_INPUT=str(inp))
+        cwd = os.getcwd()
+        os.chdir(proj)
+        out = io.StringIO()
+        try:
+            import contextlib
+            with self.assertRaises(SystemExit), contextlib.redirect_stdout(out):
+                NS["cmd_worker"](["codex", "--task", "tasks/S1.md", "--out", "work/S1", *args])
+        finally:
+            os.chdir(cwd)
+            NS.update(old)
+            for k, x in env_old.items():
+                os.environ.pop(k, None) if x is None else os.environ.__setitem__(k, x)
+        st = json.loads((proj / "work" / "S1" / "v1" / "status.json").read_text(encoding="utf-8"))
+        return proj, seen, st
+
+    def test_research_too_broad_rejected_fast(self):
+        self.assertTrue(NS["is_research"](self.GLANCE_S2))
+        self.assertGreater(NS["research_items"](self.GLANCE_S2), NS["RESEARCH_MAX_Q"])
+        self.assertIn("quá rộng", NS["too_broad"](self.GLANCE_S2))
+        ok = "Research web: BatteryHub có CLI không\n\n## Cần trả lời\n1. Repo nào.\n2. Có --json không.\n\n## Ràng buộc\n- a\n- b\n- c\n- d\n- e"
+        self.assertEqual(NS["too_broad"](ok), "")                   # Ràng buộc không tính là câu hỏi
+        self.assertEqual(NS["too_broad"]("Viết 10 caption\n- a\n- b\n- c\n- d\n- e\n- f\n- g\n- h"), "")   # không phải tra cứu
+        env_old = os.environ.pop("AIO_WCHILD", None)
+        proj = Path(tempfile.mkdtemp()) / "01 - P" / ".work"
+        (proj / "tasks").mkdir(parents=True)
+        (proj / "tasks" / "S2.md").write_text(self.GLANCE_S2, encoding="utf-8")
+        cwd = os.getcwd()
+        os.chdir(proj)
+        spawned = []
+        old_run = NS["subprocess"].run
+        NS["subprocess"].run = lambda *a, **k: spawned.append(a)
+        try:
+            import contextlib
+            with self.assertRaises(SystemExit) as cm, contextlib.redirect_stdout(io.StringIO()):
+                NS["cmd_worker"](["codex", "--task", "tasks/S2.md", "--out", "work/S2", "--bg"])
+            self.assertEqual(cm.exception.code, 1)
+        finally:
+            NS["subprocess"].run = old_run
+            os.chdir(cwd)
+            if env_old is not None:
+                os.environ["AIO_WCHILD"] = env_old
+        self.assertEqual(spawned, [])                                 # không mở worker
+        st = json.loads((proj / "work" / "S2" / "v1" / "status.json").read_text(encoding="utf-8"))
+        self.assertEqual(st["status"], "failed")
+        self.assertIn("tách mỗi chủ đề", st["error"])
+
+    def test_worker_prompt_input_only_when_needed_and_short_research(self):
+        _, seen, st = self._run_worker("Research web: BatteryHub có CLI không\n\n## Cần trả lời\n1. Repo nào.", files=["anh.png"])
+        p = seen[0][-1]
+        self.assertNotIn("File đầu vào", p)                           # research không cần ảnh đính kèm -> không gửi thư mục input
+        self.assertIn("không viết file báo cáo", p)
+        self.assertEqual(st["status"], "completed")
+        _, seen, _ = self._run_worker("Tạo ảnh banner\n\nDùng ảnh mẫu anh.png trong thư mục người dùng gửi.", files=["anh.png"])
+        self.assertIn("File đầu vào", seen[0][-1])
+
+    def test_result_inline_and_use_previous(self):
+        proj, _, st = self._run_worker("Viết 1 đoạn\nx", result="Đoạn văn mẫu ABC")
+        r = NS["with_result"](proj / "work" / "S1" / "v1", st)
+        self.assertEqual(r["result"], "Đoạn văn mẫu ABC")             # kết quả in thẳng cho Claude, khỏi mở file
+        (proj / "tasks" / "S2.md").write_text("Viết tiếp\nDựa trên S1", encoding="utf-8")
+        (proj / "tasks" / "chung.md").write_text("Giọng văn: thân thiện", encoding="utf-8")
+        seen = []
+
+        def fake_run(cmd, cwd, timeout, env=None):
+            seen.append((cmd, (Path(cwd) / "TASK.md").read_text(encoding="utf-8")))
+            (Path(cwd) / "result.md").write_text("ok", encoding="utf-8")
+            return 0, "", "", False
+        keys = ("run_limited", "find_bin", "usage_block", "worker_slot")
+        old = {k: NS[k] for k in keys}
+        NS.update(run_limited=fake_run, find_bin=lambda *a: "codex", usage_block=lambda *a, **k: 0, worker_slot=lambda: None)
+        os.environ.update(AIO_WCHILD="1", AIO_WATCH="0")
+        cwd = os.getcwd()
+        os.chdir(proj)
+        try:
+            import contextlib
+            with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+                NS["cmd_worker"](["codex", "--task", "tasks/S2.md", "--out", "work/S2", "--use", "work/S1"])
+        finally:
+            os.chdir(cwd)
+            NS.update(old)
+            os.environ.pop("AIO_WCHILD", None)
+            os.environ.pop("AIO_WATCH", None)
+        task_md = seen[0][1]
+        self.assertIn("Đoạn văn mẫu ABC", task_md)                     # worker S2 nhận thẳng kết quả S1
+        self.assertIn("Giọng văn: thân thiện", task_md)                 # bối cảnh chung của cả lô
+        self.assertIn("notes.md", seen[0][0][-1])                       # worker cùng lượt đọc ghi chú của nhau
+
+    def test_rules_lean_and_targeted(self):
+        t = {"id": "R165", "text": "x", "mode": "balanced", "folder": "16 - R165"}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("KHÔNG quét ổ đĩa", md)
+        self.assertIn("Tra cứu ít câu hỏi: tự tra", md)
+        self.assertIn("chỉ tạo file báo cáo khi người dùng yêu cầu file", md)
+        self.assertIn("--use work/S1", md)
+        self.assertIn("tasks/chung.md", md)
+
+    def test_machine_not_freezing(self):
+        self.assertTrue(NS["machine_tier"](12, 15.8)[2])               # 16 GB cũng chạy ưu tiên thấp
+        self.assertEqual(NS["machine_tier"](12, 15.8)[:2], (3, 2))     # 16 GB: bớt task/worker chạy cùng lúc
+        e = NS["build_env"]({})
+        self.assertEqual(e["CARGO_BUILD_JOBS"], str(NS["BUILD_JOBS"]))
+        self.assertEqual(NS["build_env"]({"MAKEFLAGS": "-j1"})["MAKEFLAGS"], "-j1")   # người dùng tự đặt: giữ
+        self.assertLessEqual(NS["BUILD_JOBS"], max(2, (os.cpu_count() or 2) // 3))
+        tot, free = NS["mem_status"]()
+        self.assertTrue(tot is None or tot > 0)
+        sched = (SRC / "core" / "scheduler.py").read_text(encoding="utf-8")
+        self.assertIn("env=build_env(dict(os.environ", sched)
+
+    def test_memory_drops_fragments(self):
+        junk = ("## Cách làm việc\n- Rủi ro đáng chú ý: nêu ngay dưới phần liên quan.\n- Gọi Hoàng\n- Việc rất nhỏ: làm nhanh.\n"
+                "- Chỉ báo \"đã sửa\" khi đã đối chiếu.\n- Chỉ báo \"đã sửa\" khi đã đối chiếu.\n- Hoàng báo lỗi theo gạ\n- Rủi\n- Việc rất\n"
+                "- Hoàng phản biện: k\n-")
+        c = NS["mem_clean"](junk)
+        for bad in ("- Rủi\n", "- Việc rất\n", "theo gạ", "phản biện: k"):
+            self.assertNotIn(bad, c + "\n")
+        self.assertIn("- Gọi Hoàng", c)                                  # dòng ngắn hợp lệ của người dùng: giữ
+        self.assertEqual(c.count("đã đối chiếu"), 1)
+        self.assertFalse(c.rstrip().endswith("-"))
+        lim = NS["mem_clean"](junk, 80)
+        self.assertLessEqual(len(lim), 80)
+        self.assertTrue(all(x.startswith(("##", "- ")) for x in lim.splitlines()))   # bỏ nguyên dòng, không cắt giữa dòng
+
+    def test_handover_no_mid_word_cut_and_full_chat(self):
+        ans = "Câu một rất dài. " * 80
+        t = {"id": "HO165", "text": "x", "folder": "16 - HO165",
+             "messages": [{"role": "user", "text": "hỏi"}, {"role": "claude", "text": ans}, {"role": "user", "text": "tiếp"},
+                          {"role": "claude", "text": "Cuối."}]}
+        h = NS["handover_text"](t)
+        line = next(x for x in h.splitlines() if x.startswith("AI: Câu một"))
+        self.assertTrue(line.endswith("dài. …") or line.endswith("dài …") or line.endswith("dài."), line[-20:])
+        self.assertIn("chat_full.md", h)
+        full = (NS["wdir"](t) / "tasks" / "chat_full.md").read_text(encoding="utf-8")
+        self.assertIn(ans.strip(), full)                                 # nguyên văn để phiên mới tra cứu
+        self.assertEqual(NS["clip"]("abc def ghi", 6), "abc …")
+
+    def test_ui_links_title_and_open_path(self):
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+        start, end = ui.index("function mdInline("), ui.index("function dur(")
+        js = ("const esc=(s)=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\n" + ui[start:end] +
+              "\nconsole.log(JSON.stringify([md(process.argv[2]), linkify(esc(process.argv[3]))]));")
+        f = Path(tempfile.mkdtemp()) / "md.js"
+        f.write_text(js, encoding="utf-8")
+        src = "Xem https://github.com/stablyai/orca. Và [Orca](https://orca.dev/docs) · file `D:\\AI Maestro\\a.md` · `npm i`"
+        r = subprocess.run(["node", str(f), src, "link https://x.dev/a?b=1&c=2 nhé"], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        html, user = json.loads(r.stdout)
+        self.assertIn('<a class="lnk" href="https://github.com/stablyai/orca" target="_blank" rel="noopener">', html)   # dấu chấm cuối câu không dính vào link
+        self.assertIn('href="https://orca.dev/docs" target="_blank" rel="noopener">Orca</a>', html)
+        self.assertIn('data-path="D:\\AI Maestro\\a.md"', html)        # đường dẫn máy: bấm mở thư mục
+        self.assertIn("<code>npm i</code>", html)
+        self.assertNotIn('data-path="npm', html)
+        self.assertIn('href="https://x.dev/a?b=1&amp;c=2"', user)       # tin người dùng gửi cũng có link
+        self.assertIn('id="tbk"', ui)                                    # ô nhập: link xanh gạch chân
+        self.assertIn("Ctrl + bấm vào link để mở", ui)
+        self.assertIn('(SEEN[t.id] || "") < (t.last || "")', ui)         # số trên tab chỉ đếm task Cần bạn chưa xem
+        srv = (SRC / "web" / "server.py").read_text(encoding="utf-8")
+        blk = srv[srv.index('"/api/open-path"'):srv.index('"/api/task/new"')]
+        self.assertIn("open_path(p.parent, str(p))", blk)                # file: mở thư mục + chọn sẵn, không chạy file
+        self.assertNotIn("startfile", blk)
+
+    def test_review_fixes(self):
+        # UNC / ổ mạng bị chặn trước khi chạm hệ thống tệp
+        H = NS["H"]
+        h = H.__new__(H)
+        opened = []
+        old = NS["open_path"]
+        NS["open_path"] = lambda *a: opened.append(a)
+        try:
+            post = h.route
+            if post:
+                for bad in ("\\\\evil\\share\\a.txt", "//evil/share", "\\\\?\\C:\\x"):
+                    self.assertIn("error", post("/api/open-path", {"path": bad}))
+        finally:
+            NS["open_path"] = old
+        self.assertEqual(opened, [])
+        srv = (SRC / "web" / "server.py").read_text(encoding="utf-8")
+        blk = srv[srv.index('"/api/open-path"'):srv.index('"/api/task/new"')]
+        self.assertLess(blk.index("[\\\\/]{2}"), blk.index("p.exists()"))
+        # quy tắc hợp lệ có chung phần đầu: giữ cả hai
+        c = NS["mem_clean"]("## Cách làm việc\n- Không gửi email\n- Không gửi email hàng loạt\n- Việc rất\n- Việc rất nhỏ: làm nhanh.")
+        self.assertIn("- Không gửi email\n", c + "\n")
+        self.assertIn("hàng loạt", c)
+        self.assertNotIn("- Việc rất\n", c + "\n")
+        # --use: kết quả dài ghi rõ đã cắt + đường dẫn bản đầy đủ
+        d = Path(tempfile.mkdtemp()) / "S1" / "v1"
+        d.mkdir(parents=True)
+        NS["wjson"](d / "status.json", {"status": "completed"})
+        (d / "result.md").write_text("x" * (NS["USE_MAX"] + 50), encoding="utf-8")
+        r = NS["used_results"]([str(d.parent)])
+        self.assertIn("đã cắt", r)
+        self.assertIn("result.md — đọc file này", r)
+        self.assertEqual(NS["NOTES_F"], ".maestro_notes.md")              # file người dùng tên notes.md vẫn được xuất
+        # link có ngoặc trong URL
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+        start, end = ui.index("function mdInline("), ui.index("function dur(")
+        js = ("const esc=(s)=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;');\n" + ui[start:end] +
+              "\nconsole.log(JSON.stringify(md(process.argv[2])));")
+        f = Path(tempfile.mkdtemp()) / "md.js"
+        f.write_text(js, encoding="utf-8")
+        src = "[API](https://example.org/Function_(API)) và https://en.wikipedia.org/wiki/Rust_(language). Hết"
+        html = json.loads(subprocess.run(["node", str(f), src], capture_output=True, text=True, encoding="utf-8", timeout=30).stdout)
+        self.assertIn('href="https://example.org/Function_(API)"', html)
+        self.assertIn('href="https://en.wikipedia.org/wiki/Rust_(language)"', html)
+        self.assertIn("</a>. Hết", html)
+        self.assertIn("markSeen(tSeen)", ui)                                # chỉ đánh dấu đã xem sau khi vẽ đoạn chat
 
 
 if __name__ == "__main__":

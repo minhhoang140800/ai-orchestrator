@@ -111,6 +111,29 @@ def session_stale(t):
     return len(works) >= SESSION_TURNS or bool(last and time.time() - last > SESSION_IDLE)
 
 
+def clip(s, n):
+    """Cắt ở ranh giới câu/dòng gần nhất trước n ký tự (không cắt giữa chữ như "...C", "...đ")."""
+    s = (s or "").strip()
+    if len(s) <= n:
+        return s
+    cut = max(s.rfind(x, 0, n) for x in (". ", ".\n", "\n", "; ", ": "))
+    if cut < n * 0.5:
+        cut = s.rfind(" ", 0, n)
+    return s[:cut if cut > 0 else n].rstrip(" ,;:") + " …"
+
+
+def chat_dump(t, ms):
+    """Ghi nguyên văn toàn bộ hội thoại cho phiên mới tra cứu (tóm tắt chỉ giữ vài tin gần nhất)."""
+    try:
+        f = wdir(t) / "tasks" / "chat_full.md"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("\n\n".join(f"### {'NGƯỜI DÙNG' if m['role'] == 'user' else 'AI'} {m.get('time', '')}\n{m.get('text') or ''}"
+                                 for m in ms), encoding="utf-8")
+        return True
+    except Exception:
+        return False
+
+
 def handover_text(t):
     """Tóm tắt task cho phiên mới (app tự tạo, không tốn lần gọi AI): yêu cầu gốc, quyết định đã chốt, trao đổi gần nhất."""
     ms = [m for m in (t.get("messages") or []) if m.get("role") in ("user", "claude") and m.get("kind") != "error"]
@@ -120,12 +143,14 @@ def handover_text(t):
     lines = ["## Tóm tắt task (app tạo khi mở phiên mới)", "Yêu cầu ban đầu: " + t.get("text", "")[:1200].replace("\n", " ")]
     if dl:
         lines += ["Quyết định / góp ý đã chốt:"] + dl
-    lines += [f"Sản phẩm đã làm: trong OUTPUT {out_dir(t)} (và {STORE / 'registry.json'}) — xem file thật khi cần.",
-              "Trao đổi gần nhất (cũ -> mới):"]
+    lines += [f"Sản phẩm đã làm: trong OUTPUT {out_dir(t)} (và {STORE / 'registry.json'}) — xem file thật khi cần."]
+    if chat_dump(t, ms):
+        lines.append("Toàn bộ hội thoại cũ (nguyên văn): ./tasks/chat_full.md — tra (Grep) khi cần chi tiết không có ở đây.")
+    lines.append("Trao đổi gần nhất (cũ -> mới):")
     last_ai = max((i for i, m in enumerate(ms) if m["role"] != "user"), default=-1)
     for i, m in enumerate(ms[-8:], len(ms) - len(ms[-8:])):
         u = m["role"] == "user"
-        lines.append(("NGƯỜI DÙNG: " if u else "AI: ") + (m.get("text") or "")[:500 if u else 3000 if i == last_ai else 700].replace("\n", " "))
+        lines.append(("NGƯỜI DÙNG: " if u else "AI: ") + clip(m.get("text") or "", 500 if u else 3000 if i == last_ai else 900).replace("\n", " "))
     k = lines.index("Trao đổi gần nhất (cũ -> mới):") + 1   # câu trả lời AI gần nhất giữ dài hơn (thường là kế hoạch đang bàn);
     while len("\n".join(lines)) > 9000 and len(lines) > k + 2:    # quá dài thì bỏ trao đổi cũ nhất, không cắt mất tin mới nhất
         lines.pop(k)
@@ -294,13 +319,13 @@ def start_run(t):
     try:
         proc = subprocess.Popen(args, cwd=str(d), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
-                                env=dict(os.environ, AIO_INPUT=str(tdir(t) / "input"), AIO_WORK=str(d), AIO_OUT=str(out_dir(t)) if CFG.get("output") and t.get("folder") else "", AIO_MODE="code" if code else t.get("mode", "balanced"),
+                                env=build_env(dict(os.environ, AIO_INPUT=str(tdir(t) / "input"), AIO_WORK=str(d), AIO_OUT=str(out_dir(t)) if CFG.get("output") and t.get("folder") else "", AIO_MODE="code" if code else t.get("mode", "balanced"),
                                          AIO_HARD="1" if t.pop("_hard", False) else "",
                                          AIO_WATCH="1" if judge_on(t) else "0",     # worker biết Giám sát bật/tắt (tắt: không gắn tiêu chí)
                                          AIO_SOLO="1" if (LOW_SPEC or norm_mode(t.get("mode")) == "eco" or free_setup()) else "",   # 1 worker một lúc (ép bằng mã)
                                          AIO_GPT_PICK=str(pr.get("gpt") or ""),            # người dùng nâng/hạ model ChatGPT (worker đọc)
                                          AIO_NO_WORKER="1" if pr.get("who") == "claude" else "",   # "Claude tự làm": chặn giao worker
-                                         CLAUDE_CODE_EFFORT_LEVEL=t.pop("_effort", "medium") or "medium"),
+                                         CLAUDE_CODE_EFFORT_LEVEL=t.pop("_effort", "medium") or "medium")),
                                 creationflags=NO_WINDOW | BELOW_NORMAL)
     except Exception as e:
         end_work(t, "failed")

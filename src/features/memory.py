@@ -56,10 +56,39 @@ def _read(f, n):
         return ""
 
 
+def mem_clean(text, limit=None):
+    """Bỏ dòng cụt / trùng trong bộ nhớ (trước v16.5 app cắt cứng theo ký tự -> dòng "- Rủi", "- Việc rất" tích dần qua mỗi lần ghi);
+    quá dài thì bỏ nguyên dòng cuối, không cắt giữa dòng."""
+    norm = lambda s: re.sub(r"\W+", " ", s.lower()).strip()
+    lines = (text or "").replace("\r\n", "\n").split("\n")
+    bodies = [norm(x.strip()[1:]) for x in lines if x.strip().startswith("-")]
+    out, seen = [], set()
+    for x in lines:
+        s = x.strip()
+        if not s.startswith("-"):
+            if s or (out and out[-1].strip()):
+                out.append(x.rstrip())
+            continue
+        c = s[1:].strip()
+        n = norm(c)
+        last = n.split()[-1] if n else ""        # dòng cụt: ngắn, không dấu kết câu, chữ cuối bị cắt (1-2 ký tự: "gạ", "k")
+        frag = not n or (len(c) < 25 and not re.search(r"[.!?)\]\"”]$", c) and len(last) <= 2)
+        open_end = not re.search(r"[.!?)\]\"”]$", c)          # bị cắt: không dấu kết câu VÀ (rất ngắn hoặc cắt giữa chữ)
+        cut = open_end and any(b != n and b.startswith(n) and (len(c) < 12 or b[len(n)] != " ") for b in bodies)
+        if frag or n in seen or cut:
+            continue
+        seen.add(n)
+        out.append(x.rstrip())
+    txt = "\n".join(out).strip()
+    while limit and len(txt) > limit and "\n" in txt:
+        txt = txt.rsplit("\n", 1)[0].rstrip()
+    return txt
+
+
 def mem_text():
     """Cách làm việc chung (bản cũ có cả mục Lịch sử trong cùng file: chỉ lấy phần trước Lịch sử)."""
     s = _read(mem_file(), 6000).split("## Lịch sử")[0]
-    return s.strip()[:4000]    # người dùng tự sửa được dài hơn; AI tự ghi thì giới hạn MEM_STYLE_MAX
+    return mem_clean(s.strip(), 4000)    # người dùng tự sửa được dài hơn; AI tự ghi thì giới hạn MEM_STYLE_MAX
 
 
 def mem_block(t):
@@ -150,7 +179,8 @@ def mem_update(t):
         out = out[out.index("## Cách làm việc"):]
         style, _, hist = out.partition("## Lịch sử")
         style = mem_keep(mem_text(), style)
-        mem_save(style.strip()[:MEM_STYLE_MAX + 300], pid, ("## Lịch sử\n" + hist.strip()) if hist.strip() else None)
+        mem_save(mem_clean(style.strip(), MEM_STYLE_MAX + 300), pid,
+                 mem_clean("## Lịch sử\n" + hist.strip(), MEM_HIST_MAX + 300) if hist.strip() else None)
     except Exception as e:
         dlog(f"mem_update {t.get('id')}: {e}")
 

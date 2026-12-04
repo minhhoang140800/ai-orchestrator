@@ -60,9 +60,8 @@ def app_url(port=None):
 IS_WIN = os.name == "nt"
 IS_MAC = sys.platform == "darwin"
 NO_WINDOW = 0x08000000 if IS_WIN else 0
-def machine():
-    """Số luồng CPU và RAM (GB) của máy."""
-    cpu, ram = os.cpu_count() or 2, 8.0
+def mem_status():
+    """(RAM tổng, RAM còn trống) tính bằng GB; không đọc được -> (None, None)."""
     try:
         if IS_WIN:
             import ctypes
@@ -74,12 +73,25 @@ def machine():
             m = MS()
             m.dwLength = ctypes.sizeof(MS)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m))
-            ram = m.ullTotalPhys / 2 ** 30
-        else:
-            ram = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+            return m.ullTotalPhys / 2 ** 30, m.ullAvailPhys / 2 ** 30
+        tot = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2 ** 30
+        try:
+            free = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_AVPHYS_PAGES") / 2 ** 30
+        except (ValueError, OSError):
+            free = None                       # Mac không có SC_AVPHYS_PAGES
+        return tot, free
     except Exception:
-        pass
-    return cpu, round(ram, 1)
+        return None, None
+
+
+def free_ram_gb():
+    return mem_status()[1]
+
+
+def machine():
+    """Số luồng CPU và RAM (GB) của máy."""
+    tot = mem_status()[0]
+    return os.cpu_count() or 2, round(tot if tot else 8.0, 1)
 
 
 CPU, RAM_GB = machine()
@@ -88,10 +100,10 @@ CPU, RAM_GB = machine()
 def machine_tier(cpu, ram):
     """Mức máy -> (số task chạy cùng lúc, worker song song mỗi task, chạy AI ưu tiên thấp?).
     AI chạy trên máy chủ của hãng; máy chủ yếu tốn RAM (~1–1,5 GB/Claude, 0,5–1 GB/worker) và CPU lúc ghép ảnh/chạy script."""
-    low = ram <= 8.5                         # chỉ máy 8 GB RAM trở xuống chạy AI ưu tiên thấp
+    low = True          # v16.5: mọi máy chạy AI ưu tiên thấp (16 GB vẫn đơ khi build C++ 12 luồng ở ưu tiên thường)
     if cpu >= 16 and ram >= 30:
         return 6, 3, low
-    if cpu >= 10 and ram >= 15:
+    if cpu >= 10 and ram >= 24:
         return 4, 3, low
     if cpu >= 6 and ram >= 11:
         return 3, 2, low
@@ -100,8 +112,19 @@ def machine_tier(cpu, ram):
 
 MAX_RUNNING, MAX_WORKERS, LOW_PRIO = machine_tier(CPU, RAM_GB)
 # Trần số worker 1 task được chạy cùng lúc (Claude tự chọn số thật theo độ nặng việc + hạn mức còn lại + giờ reset).
-# Worker chủ yếu chờ máy chủ AI; máy chỉ tốn ~0,5–1 GB RAM/worker -> trần theo RAM.
-MAX_PER_TASK = 1 if MAX_RUNNING == 1 else max(MAX_WORKERS, min(10, int(RAM_GB // 2)))
+# Worker tốn ~0,5–1 GB RAM, cộng lệnh build/script nó chạy -> trần theo RAM (16 GB: 4), còn chờ RAM trống (worker_slot).
+MAX_PER_TASK = 1 if MAX_RUNNING == 1 else max(MAX_WORKERS, min(8, int(RAM_GB // 4)))
+MIN_FREE_RAM = 2.0       # GB: RAM trống ít hơn thì worker mới xếp hàng chờ (tối đa RAM_WAIT giây) để máy không đơ
+RAM_WAIT = 600
+BUILD_JOBS = max(2, CPU // 3)     # số luồng build tối đa cho lệnh Claude/worker chạy (cargo, cmake, make): 12 luồng -> 4
+
+
+def build_env(env):
+    """Giới hạn số luồng build (mỗi luồng biên dịch C++ ~300-500 MB RAM); người dùng đã tự đặt thì giữ."""
+    n = str(BUILD_JOBS)
+    for k, v in (("CARGO_BUILD_JOBS", n), ("CMAKE_BUILD_PARALLEL_LEVEL", n), ("MAKEFLAGS", "-j" + n)):
+        env.setdefault(k, v)
+    return env
 LOW_SPEC = MAX_RUNNING == 1
 MODES = {"pro": "Pro (mạnh nhất, chấm kỹ)", "balanced": "Balanced (cân bằng)", "turbo": "Turbo (nhanh nhất, giảm thẩm định)",
          "eco": "Eco (tiết kiệm hạn mức)", "code": "Code (sửa code, chạy thử)"}
@@ -113,7 +136,7 @@ def norm_mode(m):
     return m if m in MODES else "balanced"
 CATEGORIES = ["video", "ảnh/asset", "playable", "code", "phân tích/research", "ý tưởng/kịch bản", "bảng tính/dữ liệu",
               "tài liệu/văn bản", "sửa file", "hỏi đáp", "khác"]
-BELOW_NORMAL = 0x00004000 if IS_WIN and LOW_PRIO else 0     # máy yếu: AI chạy ưu tiên thấp để máy vẫn mượt
+BELOW_NORMAL = 0x00004000 if IS_WIN and LOW_PRIO else 0     # AI (và lệnh nó chạy) ưu tiên thấp để máy vẫn mượt
 PING = "Reply with the single word PONG and nothing else."
 
 CODEX_SANDBOX = (["--sandbox", "workspace-write", "-c", 'windows.sandbox="unelevated"'] if IS_WIN

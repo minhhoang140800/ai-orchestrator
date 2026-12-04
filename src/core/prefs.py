@@ -171,10 +171,11 @@ def balance_md(t):
         mins = ""
     out = ""
     if t.pop("_owe_gpt", None) and room != "low":
-        out += "- BẮT BUỘC lượt này giao ít nhất 1 việc khối lượng cho codex (lượt trước tự làm hết dù ChatGPT còn dư).\n"
+        out += "- BẮT BUỘC lượt này giao ít nhất 1 việc khối lượng cho codex nếu có (lượt trước tự làm hết dù ChatGPT còn dư).\n"
     if room == "spare":
         out += (f"- ChatGPT đang dư (5 giờ còn {round(fh)}%, tuần còn {round(wk)}%): giao codex trước việc khối lượng (test, build/đọc log, "
-                "sửa lặp nhiều file, soát diff, ảnh, research web); bạn giữ thiết kế, quyết định, lỗi khó. " + mins + "\n")
+                "sửa lặp nhiều file, soát diff, ảnh, research web nhiều chủ đề); việc nhỏ, tra cứu ít câu hỏi tự làm (nhanh hơn, đỡ hạn mức); "
+                "bạn giữ thiết kế, quyết định, lỗi khó. " + mins + "\n")
     elif room == "low":
         out += f"- ChatGPT sắp hết (5 giờ còn {round(fh)}%, tuần còn {round(wk)}%): chỉ giao việc thật cần, còn lại tự làm. {mins}\n"
     elif mins:

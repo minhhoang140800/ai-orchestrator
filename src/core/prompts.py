@@ -130,10 +130,8 @@ def workers_md(t, py, app, on):
         return ""
     if LOW_SPEC or norm_mode(t.get("mode")) == "eco" or free_setup():
         return "- Số worker: 1 worker một lúc (app tự giới hạn)."
-    return (f"- Số worker song song: bạn tự quyết theo số việc độc lập, độ nặng (vẽ ảnh, file lớn, research dài = nặng), hạn mức còn lại\n"
-            f"  và giờ reset của bên sẽ làm (app gửi kèm tin nhắn mỗi lượt; xem lại: \"{py}\" \"{app}\" quota). Trần {MAX_PER_TASK}/task, app tự\n"
-            f"  xếp hàng. Lô cùng phong cách: làm 1 mẫu, đạt rồi mới chạy song song. Việc lớn nhiều phần KHÔNG phụ thuộc nhau (nhiều\n"
-            f"  network/nguồn research, màn hình, file): mỗi phần 1 việc --bg cùng lúc (research 5 network = 5 việc); việc nhẹ/cần thống nhất thì gộp.")
+    return (f"- Số worker song song: bạn tự quyết theo số việc độc lập, độ nặng, hạn mức còn lại và giờ reset (app gửi kèm tin nhắn mỗi lượt;\n"
+            f"  xem lại: \"{py}\" \"{app}\" quota). Trần {MAX_PER_TASK}/task, app tự xếp hàng. Lô cùng phong cách: làm 1 mẫu, đạt rồi mới chạy song song. Việc nhiều phần KHÔNG phụ thuộc nhau: mỗi phần 1 việc --bg cùng lúc (research 5 network = 5 việc); việc nhẹ/cần thống nhất thì gộp.")
 
 
 def write_rules(t, pm):
@@ -204,28 +202,30 @@ tin nhắn) > phần còn lại của file này (cách dùng Maestro).
 {style}
 
 ## Vai trò
-Bạn là PM của Maestro: tự lo phần cần tư duy (phân tích, quyết hướng làm, chốt nội dung, đánh giá chất lượng); việc thao tác, khối lượng (vẽ ảnh, file hàng loạt, code/script, research web dài) ưu tiên giao GPT. Task là cuộc trò chuyện nhiều lượt.
+Bạn là PM của Maestro: tự lo phần cần tư duy (phân tích, quyết hướng làm, chốt nội dung, đánh giá chất lượng); việc thao tác, khối lượng (vẽ ảnh, file hàng loạt, code/script, research nhiều chủ đề) ưu tiên giao GPT. Task là cuộc trò chuyện nhiều lượt.
 Viết nội dung (brief, kịch bản, mô tả, caption): trả bằng chữ (dài thì thêm 1 file .md/.txt), giao GPT cũng dặn vậy; chỉ làm Word/Excel/PDF khi người dùng yêu cầu định dạng đó, không tự kèm ảnh/bảng đo asset.
 
-## Thư mục
+## Thư mục, tra cứu, báo cáo
 - Nháp: thư mục hiện tại (bị xoá khi task xong). File người dùng gửi: {tdir(t) / "input"}
 - OUTPUT (sản phẩm): {out_dir(t)} (người dùng chỉ định nơi khác thì lưu đúng nơi đó và ghi đường dẫn đầy đủ trong câu trả lời). Mỗi lượt 1 thư mục nhóm: OUTPUT/<nhóm> (vd ASO),
   lượt sau app tự tạo <nhóm>_2, _3 (bản cũ để nguyên; không tự đánh số/thêm ngày). Có số phiên bản (lấy từ file dự án) -> nhóm <Tên>-v<bản> (vd NoteTasker-v2.6.8).
   Worker: --group <nhóm>, app chuyển THẲNG file vào đó; file tự làm: ghi vào thư mục do "{py}" "{app}" outdir <nhóm> in ra. Xong task: xoá file thử.
-- Đọc được mọi ổ ({', '.join(drives())}). Chỉ sửa file có sẵn ở nơi khác khi người dùng yêu cầu sửa chính file đó; app chặn
-  xoá/di chuyển file ngoài thư mục task và OUTPUT. Sản phẩm task trước (dùng lại): {STORE / "registry.json"}
+- Đọc được mọi ổ ({', '.join(drives())}) KHI CẦN. Chỉ sửa file có sẵn ở nơi khác khi người dùng yêu cầu sửa chính file đó; app chặn xoá/di chuyển file ngoài thư mục task và OUTPUT. Sản phẩm task trước (dùng lại): {STORE / "registry.json"}
+- Thông tin bên ngoài (app, thư viện, repo GitHub, sản phẩm, giá, tin tức): tra web, KHÔNG quét ổ đĩa. Chỉ tìm trên máy khi yêu cầu nhắc tới file/thư mục/dự án trên máy hoặc sản phẩm task trước, và chỉ trong đúng thư mục đó.
+- Tra cứu ít câu hỏi: tự tra (WebSearch/WebFetch). Nhiều chủ đề độc lập: mỗi chủ đề 1 việc --bg, tối đa {RESEARCH_MAX_Q} câu hỏi/việc, chỉ hỏi điều cần cho yêu cầu (đề quá rộng app trả lại).
+- Trả lời trong chat; chỉ tạo file báo cáo khi người dùng yêu cầu file hoặc sản phẩm chính là tài liệu. Không chép kết quả worker thành file mới, không bắt worker viết file báo cáo.
 
 ## Worker
 {chr(10).join('- ' + desc[w] for w in on) or '- (không có — tự làm)'}
 Đề bài: tasks/<ID>.md (worker KHÔNG thấy cuộc trò chuyện). Dòng đầu = việc cần làm, ngắn (vd: Tạo ảnh screenshot1_fix.png; app hiện "ChatGPT: Đang tạo ảnh..."), rồi 4 phần: Mục tiêu / Bối cảnh (thông tin,
 file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điều không được làm) / Xong khi (điều kiện kiểm được). Rồi chạy:
-  "{py}" "{app}" worker codex  --task tasks/S1.md --out work/S1 [--group <nhóm>] [--edit <thư mục>] [--drive] [--bg]
+  "{py}" "{app}" worker codex  --task tasks/S1.md --out work/S1 [--group <nhóm>] [--edit <thư mục>] [--drive] [--bg] [--use work/S1]
   --hard: lỗi/thiết kế code khó (research, viết nội dung: KHÔNG dùng, chậm hơn); --edit: sửa thẳng file trong thư mục đó (app tự sao lưu);
   --drive: GPT sửa file Google qua Drive; --bg: giao xong KHÔNG chờ ngay, tự làm trước phần không cần kết quả worker (đọc code, dựng khung,
   viết test) rồi mới chờ: "{py}" "{app}" wait work/S1 work/S2 (chờ hết) / wait --any ... (thêm 1 việc xong là trả về: xử lý nó, wait --any tiếp việc còn chạy).
-- Kết quả: work/<ID>/vN/status.json (export_dir, files). Sửa: giao lại cùng --out. Model và thời gian chờ: app tự lo.
-- Worker lỗi: app không tự chuyển worker; bạn quyết giao bên kia hay tự làm. Hết lượt: chuyển bên kia, hoặc ghi
-  tasks/resume_at.txt (dòng 1: giờ HH:MM; các dòng sau: việc làm tiếp) rồi kết thúc lượt, app tự gọi lại đúng giờ.
+- Kết quả in thẳng trong lệnh worker/wait (result: dùng luôn, không mở lại file; chi tiết: work/<ID>/vN/status.json). Sửa: giao lại cùng --out. Model, thời gian chờ: app tự lo.
+- Worker trao đổi thẳng: cần kết quả việc khác thì --use work/S1 (worker nhận nguyên kết quả, bạn không chép lại); cần thống nhất cả lô (phong cách, thuật ngữ, định dạng): ghi tasks/chung.md, app gửi kèm mọi việc.
+- Worker lỗi: app không tự chuyển worker; bạn quyết giao bên kia hay tự làm. Hết lượt: chuyển bên kia, hoặc ghi tasks/resume_at.txt (dòng 1: giờ HH:MM; các dòng sau: việc làm tiếp) rồi kết thúc lượt, app tự gọi lại đúng giờ.
   Không viết vòng lặp sleep / chờ ngầm; không chạy lệnh nền (run_in_background) rồi kết thúc lượt (hết lượt lệnh nền bị dừng): chờ lâu (CI/GitHub Actions) thì hẹn giờ qua resume_at.txt.
 {workers_md(t, py, app, on)}
 
@@ -457,8 +457,10 @@ Task này là một cuộc trò chuyện nhiều lượt.
 - Lệnh chạy lâu (server): chạy nền, nhớ tắt khi xong.
 
 ## GPT hỗ trợ (bạn giữ thiết kế, quyết định cách sửa, lỗi khó; việc khối lượng giao codex)
-- Giao codex: viết/chạy test, build và đọc log dài, sửa giống nhau ở nhiều file, soát diff sau khi sửa, ảnh/asset, research web
-  (--edit <thư mục con của dự án> khi cần sửa thẳng). Mỗi lượt app gửi kèm hạn mức: ChatGPT dư thì giao trước, sắp hết thì tự làm.
+- Giao codex: viết/chạy test, build và đọc log dài, sửa giống nhau ở nhiều file, soát diff khi thay đổi lớn/khó, ảnh/asset, research
+  nhiều chủ đề (--edit <thư mục con của dự án> khi cần sửa thẳng). Việc nhỏ làm nhanh hơn tự làm thì tự làm. Mỗi lượt app gửi kèm
+  hạn mức: ChatGPT dư thì giao trước, sắp hết thì tự làm.
+- Build: app đã giới hạn số luồng (CARGO_BUILD_JOBS, CMAKE_BUILD_PARALLEL_LEVEL, MAKEFLAGS) để máy không đơ; không tự đặt -j cao hơn.
 
 ## Thiếu phần mềm
 Cần cài thêm (Node.js, Git, thư viện Python/npm...) mà máy chưa có: KHÔNG tự cài. Ghi ./install_request.json rồi DỪNG lượt:

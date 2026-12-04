@@ -88,6 +88,11 @@ main{display:flex;flex-direction:column;min-width:0;min-height:0}
 .comp{max-width:780px;margin:0 auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px 12px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
 .comp.drag{box-shadow:0 0 0 2px var(--acc)}
 .comp textarea{border:0;padding:4px 2px;min-height:46px;max-height:60vh;resize:none;background:transparent;overflow-y:auto;line-height:1.55}.comp textarea:focus{outline:none}
+.tw{position:relative}.tw textarea{position:relative;z-index:1;display:block}
+.tbk{position:absolute;z-index:0;display:none;box-sizing:border-box;margin:0;border:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;overflow:hidden;color:var(--ink);pointer-events:none}
+.tw.lk .tbk{display:block}.tw.lk textarea{color:transparent;caret-color:var(--ink)}.tw.lk textarea::selection{color:transparent;background:rgba(36,99,199,.22)}
+.tbk .lk,a.lnk,.claude .txt a.lnk,.msg.user a.lnk{color:#1f5fcc;text-decoration:underline;text-underline-offset:2px;font-size:inherit}
+a.lnk{overflow-wrap:anywhere;cursor:pointer}a.lnk:hover{text-decoration-thickness:2px}a.lnk.path code{color:inherit}
 .bar{display:flex;align-items:center;gap:4px}
 .atts{display:flex;gap:6px;flex-wrap:wrap;margin:2px 0 6px}
 .a{display:inline-flex;align-items:center;gap:2px;font-size:12px;background:var(--soft);border-radius:6px;padding:2px 2px 2px 8px;max-width:260px}
@@ -1590,7 +1595,10 @@ document.addEventListener("drop", (e) => {
   if (!$("txt") || !e.dataTransfer.files.length) return;
   files.push(...e.dataTransfer.files); renderAtts(); $("txt").focus();
 });
-function mdInline(l) { return l.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>"); }
+function mdInline(l) {
+  return linkify(l.replace(/`([^`]+)`/g, (m, c) => PATH_RE.test(c) ? `<a class="lnk path" href="#" data-path="${c}" title="Mở thư mục"><code>${c}</code></a>` : `<code>${c}</code>`)
+    .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>"));
+}
 function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (•/1.), bảng, khối code; "## Chi tiết" -> khối thu gọn
   const out = []; let tb = null, code = null, lang = "", det = false;
   const cblk = () => { const plain = !lang || /^(text|txt|plain|prompt|writing|md|markdown)$/i.test(lang);   // văn bản để copy: xuống dòng tự nhiên
@@ -1632,12 +1640,41 @@ function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (�
   if (det) out.push("</details>");
   return out.join("");
 }
+// link bấm được (v16.5): http(s), [chữ](link); đường dẫn máy trong `...` (D:\..., /Users/...) -> mở thư mục, chọn sẵn file
+const URL_RE = /\bhttps?:\/\/(?:(?!&quot;|&lt;|&gt;)[^\s<>"'`()]|\([^\s<>"'`()]*\))+/g;   // ngoặc cân đối trong URL: Function_(API)
+const URL_ANY = new RegExp(/(<a [^>]*>[\s\S]*?<\/a>)|/.source + "(" + URL_RE.source + ")", "g");
+const urlTrim = (u) => { const m = u.match(/[.,;:!?*\]]+$/); return m ? [u.slice(0, -m[0].length), m[0]] : [u, ""]; };   // dấu câu sau link không dính vào link
+const PATH_RE = /^(?:[A-Za-z]:[\\/]|~\/|\/(?:Users|Volumes|home)\/)/;
+function linkify(h) {      // h: HTML đã esc; không đụng phần trong <code>
+  return h.split(/(<code>[\s\S]*?<\/code>)/).map((s, i) => i % 2 ? s : s
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/(?:[^\s()<>"]|\([^\s()<>"]*\))+)\)/g, (_, t, u) => `<a class="lnk" href="${u}" target="_blank" rel="noopener">${t}</a>`)
+    .replace(URL_ANY, (m, a, u) => { if (a) return a; const [x, rest] = urlTrim(u); return `<a class="lnk" href="${x}" target="_blank" rel="noopener">${x}</a>${rest}`; })).join("");
+}
 function dur(sec) { sec = Math.max(0, Math.round(sec)); const m = Math.floor(sec / 60), s = sec % 60; return m ? `${m}m ${s}s` : `${s}s`; }
 function clock(sec) { sec = Math.max(0, Math.floor(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
 function ficon(n) { const e = n.split(".").pop().toLowerCase(); return ["csv", "xlsx", "xls"].includes(e) ? I.sheet : ["png", "jpg", "jpeg", "webp", "gif", "psd"].includes(e) ? I.img : ["py", "js", "html", "json", "ts", "css"].includes(e) ? I.code : I.file; }
 function ftype(n) { const e = n.split(".").pop().toLowerCase(); return { csv: "Spreadsheet", xlsx: "Spreadsheet", xls: "Spreadsheet", png: "Ảnh", jpg: "Ảnh", jpeg: "Ảnh", webp: "Ảnh", md: "Báo cáo", py: "Code", html: "Trang web", json: "Dữ liệu", txt: "Văn bản", pdf: "PDF", docx: "Tài liệu", pptx: "Slide" }[e] || e.toUpperCase(); }
 
 /* ---------------- state ---------------- */
+// số trên tab "(1) Maestro": task Cần bạn có tin MỚI chưa xem; mở task đó (cửa sổ đang hiện) là hết số (v16.5)
+let SEEN = {}; try { SEEN = JSON.parse(localStorage.getItem("seen") || "{}") || {}; } catch (e) {}
+function markSeen(t) {        // gọi SAU khi đoạn chat của task đã vẽ xong (tin mới đã hiện) và cửa sổ đang hiện
+  if (!t || document.visibilityState !== "visible") return;
+  const last = (t.messages || []).reduce((a, m) => (m.time || "") > a ? m.time : a, t.created || "");
+  const s = S && S.tasks && S.tasks.find((x) => x.id === t.id);
+  const v = s && s.last && s.last <= last ? s.last : last;          // mốc của danh sách khớp nội dung đã vẽ
+  if (SEEN[t.id] === v) return;
+  SEEN[t.id] = v;
+  if (S && S.tasks) { const keep = new Set(S.tasks.map((x) => x.id)); for (const k in SEEN) if (!keep.has(k)) delete SEEN[k]; }
+  try { localStorage.setItem("seen", JSON.stringify(SEEN)); } catch (e) {}
+  paintTitle();
+}
+function paintTitle() {
+  if (!S || !S.tasks) return;
+  const w = S.tasks.filter((t) => t.status === "waiting" && (SEEN[t.id] || "") < (t.last || "")).length;
+  document.title = (w ? `(${w}) ` : "") + "Maestro";
+}
+document.addEventListener("visibilitychange", () => { if (T && sel === T.id && $("taskComp") && !pendingRender) markSeen(T); paintTitle(); });
 async function refresh() {
   if (window.QUIT) return;
   try { S = await api("/api/state"); } catch { return; }
@@ -1649,8 +1686,7 @@ async function refresh() {
   $("ver").textContent = S.release && S.release !== "dev" ? "v" + S.release : "";
   if (S.updated) toast("Đã cập nhật lên v" + S.release);
   if (S.update_fail) toast(S.update_fail);
-  const w = S.tasks.filter((t) => t.status === "waiting").length;
-  document.title = (w ? `(${w}) ` : "") + "Maestro";
+  paintTitle();
   renderSide();
   if (sel && !S.tasks.find((t) => t.id === sel)) sel = "";
   if (view === "lib") { /* đang xem thư viện */ } else if (sel) await loadTask(); else if (!$("homeComp")) renderHome();
@@ -1891,7 +1927,7 @@ function renderSide() {
 /* ---------------- composer ---------------- */
 function composer(id, ph) {
   return `<div class="comp" id="${id}"><div class="atts" id="atts"></div>
-    <textarea id="txt" placeholder="${ph}" aria-label="Tin nhắn"></textarea>
+    <div class="tw" id="tw"><div class="tbk" id="tbk" aria-hidden="true"></div><textarea id="txt" placeholder="${ph}" aria-label="Tin nhắn"></textarea></div>
     <div class="bar"><span class="msel"><button class="ghost icon attach" id="bFile" title="Đính kèm file (hoặc dán Ctrl+V / kéo thả)" aria-label="Đính kèm file">${lu("plus")}</button><div class="pop tmenu" id="tplMenu" role="menu"></div></span>
       <span style="flex:1"></span><span class="hint" id="cHint"></span>
       <span class="msel"><button class="mbtn" id="modeBtn" type="button" aria-haspopup="true" title="Chế độ làm việc"></button><div class="pop mmenu" id="modeMenu" role="menu"></div></span>
@@ -1946,6 +1982,8 @@ function bindComposer(onSend) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); onSend(); }
   });
   ta.addEventListener("input", () => { lastKey = Date.now(); fit(ta); });
+  ta.addEventListener("scroll", () => { const bk = $("tbk"); if (bk) bk.scrollTop = ta.scrollTop; });
+  ta.addEventListener("click", (e) => { if (!(e.ctrlKey || e.metaKey)) return; const u = linkAt(ta.value, ta.selectionStart); if (u) { e.preventDefault(); open(u, "_blank", "noopener"); } });
   ta.addEventListener("paste", (e) => {        // dán ảnh/file từ clipboard (Ctrl+V)
     const got = [...(e.clipboardData?.items || [])].filter((it) => it.kind === "file").map((it) => it.getAsFile()).filter(Boolean);
     if (!got.length) return;
@@ -1985,8 +2023,12 @@ function bindComposer(onSend) {
   let lastChk = 0;      // kiểm tra đăng nhập chỉ khi đang soạn prompt (tối đa 1 lần/phút)
   const chk = () => { if (Date.now() - lastChk > 60000) { lastChk = Date.now(); api("/api/ai/refresh", {}).then(() => setTimeout(kick, 2500)); } };
   ta.addEventListener("focus", chk); ta.addEventListener("input", chk); ta.addEventListener("input", saveDraft);
-  renderAtts(); if (ta.value) { fit(ta); sendIcon(); }
+  renderAtts(); if (ta.value) { fit(ta); sendIcon(); } else paintLinks(ta);
 }
+document.addEventListener("click", (e) => {      // đường dẫn trong câu trả lời: mở thư mục trên máy (chọn sẵn file), không chạy file
+  const a = e.target.closest("a.lnk[data-path]"); if (!a) return; e.preventDefault();
+  api("/api/open-path", { path: a.dataset.path }).then((r) => r && r.error && toast(r.error));
+});
 document.addEventListener("paste", (e) => {
   const ae = document.activeElement, ta = $("txt");
   if (!ta || e.defaultPrevented || (ae && (ae.matches("input,textarea,[contenteditable]")) ) || $("ov").classList.contains("show")) return;
@@ -2003,7 +2045,23 @@ document.addEventListener("paste", (e) => {
   ta.value = ta.value.slice(0, p) + txt + ta.value.slice(ta.selectionEnd ?? p); ta.selectionStart = ta.selectionEnd = p + txt.length;
   fit(ta); ta.dispatchEvent(new Event("input"));
 });
-function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + "px"; }
+function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + "px"; if (ta.id === "txt") paintLinks(ta); }
+// ô nhập: link hiện xanh gạch chân (lớp chữ nằm dưới textarea trong suốt, chỉ bật khi có link); Ctrl/⌘ + bấm để mở
+const BK_CSS = ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "wordSpacing", "textIndent", "paddingTop", "paddingRight",
+  "paddingBottom", "paddingLeft", "tabSize"];
+function paintLinks(ta) {
+  const w = $("tw"), bk = $("tbk"); if (!w || !bk) return;
+  const v = ta.value, has = /https?:\/\//.test(v);
+  w.classList.toggle("lk", has); ta.title = has ? "Ctrl + bấm vào link để mở" : "";
+  if (!has) { bk.textContent = ""; return; }
+  const cs = getComputedStyle(ta);
+  BK_CSS.forEach((k) => (bk.style[k] = cs[k]));
+  bk.style.top = ta.offsetTop + ta.clientTop + "px"; bk.style.left = ta.offsetLeft + ta.clientLeft + "px";
+  bk.style.width = ta.clientWidth + "px"; bk.style.height = ta.clientHeight + "px";
+  bk.innerHTML = esc(v).replace(URL_RE, (u) => { const [x, rest] = urlTrim(u); return `<span class="lk">${x}</span>${rest}`; }) + "\n ";
+  bk.scrollTop = ta.scrollTop;
+}
+function linkAt(v, i) { for (const m of v.matchAll(URL_RE)) { const u = urlTrim(m[0])[0]; if (i >= m.index && i <= m.index + u.length) return u; } return ""; }
 addEventListener("resize", () => $("txt") && fit($("txt")));
 const _purl = new WeakMap();
 function purl(f) { if (!_purl.has(f)) _purl.set(f, URL.createObjectURL(f)); return _purl.get(f); }
@@ -2251,6 +2309,7 @@ function decHtml0(t) {
 }
 function renderTask() {
   if (view === "lib") return;
+  const tSeen = T; setTimeout(() => markSeen(tSeen), 0);      // sau khi vẽ xong lượt này
   const t = T, live = ["running", "queued", "login"].includes(t.status);
   const sc0 = document.querySelector(".scroll"), wasBottom = !sc0 || sc0.scrollHeight - sc0.scrollTop - sc0.clientHeight < 80;
   const acts = [];
@@ -2263,7 +2322,7 @@ function renderTask() {
   const parts = t.messages.map((m, i) => {
     if (m.role === "user") {        // ảnh/file đính kèm nằm ngoài bong bóng; ẩn dòng toạ độ đánh dấu (chỉ dành cho AI)
       const tx = (m.text || "").replace(/\n*\[Đánh dấu trên [^\n]*/g, "").trim(), at = attHtml(m.files || []);
-      return `<div class="mwrap u">${at ? `<div class="uatts">${at}</div>` : ""}${tx ? `<div class="msg user">${esc(tx)}</div>` : ""}${mActs(m, i, "user")}</div>`;
+      return `<div class="mwrap u">${at ? `<div class="uatts">${at}</div>` : ""}${tx ? `<div class="msg user">${linkify(esc(tx))}</div>` : ""}${mActs(m, i, "user")}</div>`;
     }
     if (m.role === "work") return workBlock(m, i);
     const n = (m.files || []).length;

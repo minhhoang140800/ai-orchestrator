@@ -308,6 +308,23 @@ class H(BaseHTTPRequestHandler):
             if CFG.get("output"):
                 open_path(CFG["output"])
             return {"ok": True}
+        if path == "/api/open-path":            # bấm đường dẫn trong câu trả lời: mở thư mục / chọn sẵn file (KHÔNG chạy file)
+            try:
+                raw = str(d.get("path") or "").strip().strip("\"'`")
+                if re.match(r"^[\\/]{2}", raw) or (IS_WIN and not re.match(r"^[A-Za-z]:[\\/]", raw)):
+                    return {"error": "Chỉ mở được đường dẫn trên ổ của máy này"}   # chặn UNC/ổ mạng TRƯỚC khi chạm hệ thống tệp
+                p = Path(raw).expanduser()
+                if IS_WIN and p.drive and ctypes_drive_remote(p.drive):
+                    return {"error": "Chỉ mở được đường dẫn trên ổ của máy này"}
+                if not p.is_absolute() or not p.exists():
+                    return {"error": "Không thấy file/thư mục này trên máy"}
+                if p.is_dir():
+                    open_path(p)
+                else:
+                    open_path(p.parent, str(p))
+                return {"ok": True}
+            except (OSError, ValueError):
+                return {"error": "Đường dẫn không hợp lệ"}
         if path == "/api/task/new":
             return new_task(d.get("text", ""), d.get("mode", "balanced"), d.get("project", ""), d.get("template", ""),
                             d.get("kind", ""), d.get("pdir", ""), d.get("judge"))

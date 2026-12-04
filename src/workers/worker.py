@@ -23,7 +23,87 @@ def with_criteria(text, proj):
             " chỉ sửa trong phạm vi việc của bạn):\n" + f.read_text(encoding="utf-8", errors="replace")[:6000])
 
 
+RESEARCH_RE = re.compile(r"research|tra cứu|tìm hiểu|nghiên cứu|xác minh|khảo sát", re.I)
+ITEM_RE = re.compile(r"^\s*(?:[-*•]|\d{1,2}[.)]|[A-H][.)])\s+\S")
+RESEARCH_MAX_Q = 6          # việc tra cứu: quá 6 câu hỏi/mục -> trả lại cho Claude tách (Glance 04/12: 11 mục/việc, 8-10 phút, 4 triệu token)
+INPUT_HINT = re.compile(r"đính kèm|người dùng gửi|file đầu vào|thư mục input|ảnh mẫu|ảnh gốc|\binput\b", re.I)
+
+
+def is_research(text):
+    return bool(RESEARCH_RE.search((text or "").strip().split("\n", 1)[0]))
+
+
+def research_items(text):
+    """Số câu hỏi/mục cần trả lời của đề tra cứu (bỏ phần Bối cảnh / Ràng buộc / Xong khi)."""
+    n, skip = 0, False
+    for ln in (text or "").splitlines()[1:]:
+        if re.match(r"^\s*#{1,4}\s", ln):
+            skip = bool(re.search(r"bối cảnh|ràng buộc|xong khi|tiêu chí", ln, re.I))
+            continue
+        if not skip and ITEM_RE.match(ln):
+            n += 1
+    return n
+
+
+def too_broad(text):
+    """Đề tra cứu quá rộng -> lời nhắn cho Claude (rỗng = được)."""
+    if not is_research(text):
+        return ""
+    n = research_items(text)
+    if n <= RESEARCH_MAX_Q:
+        return ""
+    return (f"Đề tra cứu quá rộng ({n} câu hỏi/mục, tối đa {RESEARCH_MAX_Q}): bỏ câu không cần cho yêu cầu của người dùng, "
+            "câu tự trả lời nhanh được thì tự tra (WebSearch); phần còn lại tách mỗi chủ đề 1 việc --bg chạy song song rồi giao lại.")
+
+
+def with_shared(text, proj):
+    """Bối cảnh chung của cả lô (tasks/chung.md do Claude viết): mọi worker cùng đọc -> kết quả đồng nhất."""
+    f = Path(proj) / "tasks" / "chung.md"
+    if not f.is_file() or "BỐI CẢNH CHUNG CỦA CẢ LÔ" in text:
+        return text
+    return text + "\n\n---\nBỐI CẢNH CHUNG CỦA CẢ LÔ (mọi việc cùng lượt theo đúng phần này):\n" + f.read_text(encoding="utf-8", errors="replace")[:4000]
+
+
+def latest_v(p):
+    p = Path(p).resolve()
+    if (p / "status.json").exists():
+        return p
+    vs = sorted((y for y in p.glob("v*") if y.is_dir() and y.name[1:].isdigit()), key=lambda y: int(y.name[1:]))
+    return vs[-1] if vs else p
+
+
+USE_MAX = 12000           # --use: kết quả việc trước gửi kèm tối đa 12.000 ký tự, dài hơn thì ghi rõ đã cắt + đường dẫn bản đầy đủ
+
+
+def used_results(dirs, limit=1800):
+    """--use work/S1 ...: chờ các việc đó xong rồi lấy thẳng kết quả của chúng (worker trao đổi trực tiếp, Claude không phải chép lại)."""
+    out, t0 = [], time.time()
+    for d in dirs or []:
+        v = latest_v(d)
+        while time.time() - t0 < limit and (rjson(v / "status.json", {}) or {}).get("status") in (None, "running"):
+            time.sleep(3)
+            v = latest_v(d)
+        r = v / "result.md"
+        txt = r.read_text(encoding="utf-8", errors="replace").strip() if r.is_file() else ""
+        st = (rjson(v / "status.json", {}) or {}).get("status", "?")
+        body = txt[:USE_MAX] + (f"\n…(đã cắt ở {USE_MAX} ký tự; bản đầy đủ: {r} — đọc file này nếu cần phần sau)"
+                                if len(txt) > USE_MAX else "")
+        out.append(f"### Kết quả việc {Path(d).name} ({st})\n" + (body or "(không có kết quả)"))
+    return "\n\n".join(out)
+
+
+def sibling_notes(proj, me):
+    """Ghi chú (NOTES_F) của các việc khác trong cùng task: worker đọc khi cần, không phải hỏi lại qua Claude."""
+    out = []
+    for st in (Path(proj) / "work").glob("*/v*/status.json"):
+        v = st.parent
+        if v.resolve() != Path(me).resolve():
+            out.append(str(v / NOTES_F))
+    return out[-12:]
+
+
 EXPORT_SKIP_NAMES = {"TASK.md", "worker.log", "status.json", "result.md", "review.json", "prompt.md", "last.txt"}
+NOTES_F = ".maestro_notes.md"      # ghi chú trao đổi giữa worker (chỉ file này ở gốc thư mục việc; không xuất ra kết quả)
 EXPORT_SKIP_DIRS = {"_backup"}
 
 
@@ -142,7 +222,7 @@ def export_products(st, v, out, proj, group=""):
     proj = work_root(proj)
     if (proj.name != ".work" and not os.environ.get("AIO_OUT")) or st.get("status") != "completed" or st.get("edit_dir"):
         return
-    files = [f for f in v.rglob("*") if f.is_file() and f.name not in EXPORT_SKIP_NAMES and not f.name.startswith("TASK")
+    files = [f for f in v.rglob("*") if f.is_file() and f.name not in EXPORT_SKIP_NAMES and f != v / NOTES_F and not f.name.startswith("TASK")
              and not (set(f.relative_to(v).parts[:-1]) & EXPORT_SKIP_DIRS)]
     if not files:
         return
@@ -321,6 +401,7 @@ def cmd_worker(argv):
     ap.add_argument("--bg", action="store_true", help="giao xong trả về ngay (worker chạy nền); chờ cả lô bằng lệnh wait")
     ap.add_argument("--drive", action="store_true", help="ChatGPT được tự duyệt lệnh ghi của kết nối Google Drive (sửa thẳng Sheets/Docs/Slides)")
     ap.add_argument("--edit", help="thư mục worker được SỬA TRỰC TIẾP (file của người dùng, thư mục OUTPUT, file Drive đã tải về)")
+    ap.add_argument("--use", nargs="+", default=[], help="việc trước (vd work/S1): chờ xong rồi gửi thẳng kết quả của nó cho việc này")
     a = ap.parse_args(argv)
     proj = Path.cwd()
     edit = Path(a.edit).expanduser().resolve() if a.edit else None
@@ -344,6 +425,12 @@ def cmd_worker(argv):
         elif x != "--bg":
             keep.append(x)
     st = {"worker": a.worker, "model": a.model, "out_dir": str(v), "args": keep}
+    broad = "" if os.environ.get("AIO_WCHILD") or not task.exists() else too_broad(task.read_text(encoding="utf-8", errors="replace"))
+    if broad:                                       # trả lại ngay (vài giây) thay vì để worker tra 8-10 phút
+        st.update(status="failed", error=broad)
+        wjson(v / "status.json", st)
+        print(json.dumps(st, ensure_ascii=False))
+        sys.exit(1)
     wjson(v / "status.json", {**st, "status": "running"})
     if not os.environ.get("AIO_WCHILD"):
         # chạy worker tách khỏi phiên Claude (qua 1 tiến trình trung gian tự thoát): app cập nhật/khởi động lại
@@ -358,8 +445,10 @@ def cmd_worker(argv):
         if a.bg:                            # giao nhanh cả lô, chờ 1 lần: wait work/S1 work/S2 ...
             print(json.dumps({**st, "status": "running", "wait": str(out)}, ensure_ascii=False))
             sys.exit(0)
-        return wait_status(v, a.timeout + 180 + (1800 if (proj / "tasks" / "criteria.md").is_file() else 0))   # + thời gian tự chấm/sửa
+        return wait_status(v, a.timeout + 180 + (1800 if (proj / "tasks" / "criteria.md").is_file() else 0)   # + thời gian tự chấm/sửa
+                           + (1800 if a.use else 0) + RAM_WAIT + LAUNCH_GAP)                                  # + chờ việc trước, chờ RAM
     wjson(v / "status.json", {**st, "status": "running", "pid": os.getpid()})   # Hủy task -> dừng được worker này
+    use_txt = used_results(a.use) if a.use else ""     # chờ việc trước xong TRƯỚC khi giữ chỗ (máy 1 chỗ không bị kẹt)
     st["_slot"] = str(worker_slot() or "")      # đủ số worker đang chạy trên máy -> chờ tới lượt
     exe = find_bin("codex")
     task_txt = task.read_text(encoding="utf-8") if task.exists() else ""
@@ -383,21 +472,38 @@ def cmd_worker(argv):
     elif not exe:
         st.update(status="failed", error="Worker chưa cài")
     else:
-        text = with_criteria(task.read_text(encoding="utf-8"), proj)
+        raw_task = task.read_text(encoding="utf-8")
+        text = with_shared(with_criteria(raw_task, proj), proj)
+        if use_txt:
+            text += "\n\n---\nKẾT QUẢ CÁC VIỆC TRƯỚC (dùng thẳng, không tra/làm lại phần đã có):\n" + use_txt
         (v / "TASK.md").write_text(text, encoding="utf-8")
         inp_ = os.environ.get("AIO_INPUT") or str(proj / "input")
+        try:
+            inp_names = [f.name for f in Path(inp_).iterdir() if f.is_file()]
+        except OSError:
+            inp_names = []
+        use_inp = inp_ in raw_task or bool(INPUT_HINT.search(raw_task)) or any(n_ in raw_task for n_ in inp_names)
+        research = is_research(raw_task)
+        notes = [] if edit else sibling_notes(proj, v)
         edit_note = (f"Được SỬA TRỰC TIẾP file trong thư mục {edit} (giữ nguyên định dạng, công thức, bố cục; chỉ sửa đúng phần "
                      "yêu cầu; file mới cũng lưu trong thư mục này). KHÔNG sửa/xóa file ở nơi khác. "
                      "Excel/Word/PowerPoint: dùng Python (openpyxl, python-docx, python-pptx); không chuyển đổi định dạng file. "
                      "Câu trả lời cuối: liệt kê từng file đã sửa và đã sửa gì. ") if edit else ""
         end_note = ("Không mở ứng dụng có giao diện (Word, Excel, trình duyệt, điều khiển máy tính) để xem/kiểm tra: kiểm bằng script hoặc "
                     "đọc file (v15.7: mở Word tốn hơn 1 phút mà không kiểm được). Việc viết nội dung: chỉ tạo Word/Excel/PDF khi đề bài yêu cầu "
-                    "định dạng đó. Câu trả lời cuối: nếu sản phẩm là văn bản thì ghi ĐẦY ĐỦ nội dung sản phẩm (không chỉ tóm tắt); "
-                    "nếu tạo file thì liệt kê file đã tạo.")
+                    "định dạng đó. Không tạo file báo cáo/tổng kết nếu đề bài không yêu cầu file. Câu trả lời cuối: nếu sản phẩm là văn bản "
+                    "thì ghi ĐẦY ĐỦ nội dung sản phẩm (không chỉ tóm tắt); nếu tạo file thì liệt kê file đã tạo.")
+        if research:     # tra cứu: trả lời đúng câu hỏi, tra vừa đủ (v16.5: mỗi việc ~50 lượt gọi model vì tra lan sang ý khác)
+            end_note += (" Việc tra cứu: chỉ trả lời đúng các câu hỏi trong đề, mỗi ý 1-3 dòng, ghi URL nguồn cho ý quan trọng; tra vừa đủ "
+                         "để trả lời (không mở rộng sang câu hỏi khác, không xác minh lặp lại ý đã có nguồn rõ); câu trả lời cuối chính là "
+                         "kết quả, không viết file báo cáo trừ khi đề bài yêu cầu file.")
+        if notes:
+            end_note += (" Dữ kiện mà việc khác cùng lượt có thể cần (tên, phiên bản, đường dẫn, kết luận chính): ghi 1-5 dòng vào file "
+                         f"{NOTES_F} trong thư mục hiện tại. Ghi chú của các việc khác (có thể chưa có; chỉ đọc khi cần): " + "; ".join(notes) + ".")
         drive_note = ("Được sửa TRỰC TIẾP file Google (Sheets/Docs/Slides) bằng kết nối Google Drive của bạn: chỉ sửa đúng file/link "
                       "trong yêu cầu, không xoá/di chuyển/chia sẻ file, không dùng kết nối khác (Gmail, Calendar...). Đọc lại sau khi sửa "
                       "để kiểm tra. Không có kết nối Google Drive thì nói rõ, không làm cách khác. ") if a.drive else ""
-        prompt = (drive_note + f"Thực hiện đúng yêu cầu trong {v / 'TASK.md'}. File đầu vào (chỉ đọc): {inp_}. "
+        prompt = (drive_note + f"Thực hiện đúng yêu cầu trong {v / 'TASK.md'}. " + (f"File đầu vào (chỉ đọc): {inp_}. " if use_inp else "")
                   + (edit_note or "Ghi mọi file kết quả vào thư mục hiện tại. ") + end_note)
         cmd = [exe, "exec", "--skip-git-repo-check", *CODEX_SANDBOX, "-C", str(edit or v),
                "--output-last-message", str(v / "result.md")]
@@ -452,6 +558,7 @@ def cmd_worker(argv):
             st["status"] = "completed"
     st["files"] = sorted(str(f.relative_to(v)).replace("\\", "/") for f in v.rglob("*")
                          if f.is_file() and f.name not in ("TASK.md", "worker.log", "status.json", "result.md")
+                         and f != v / NOTES_F
                          and "_backup" not in f.relative_to(v).parts)
     if edit and st.get("edit_dir"):
         st["edited"] = changed_files(edit, v / "_backup", st.get("t0", 0))
@@ -481,8 +588,19 @@ def wait_status(v, limit=1200):
         time.sleep(2)
     else:
         st = {**st, "status": "timeout", "error": "Chờ worker quá lâu"}
-    print(json.dumps(st, ensure_ascii=False))
+    print(json.dumps(with_result(v, st), ensure_ascii=False))
     sys.exit(0 if st.get("status") == "completed" else 1)
+
+
+RESULT_INLINE = 4000       # câu trả lời của worker in thẳng trong kết quả lệnh -> Claude khỏi mở thêm file (đỡ token, đỡ thời gian)
+
+
+def with_result(v, st):
+    r = Path(v) / "result.md"
+    if st.get("status") in (None, "running") or not r.is_file():
+        return st
+    txt = r.read_text(encoding="utf-8", errors="replace").strip()
+    return {**st, "result": txt[:RESULT_INLINE] + (f"\n…(còn tiếp: {r})" if len(txt) > RESULT_INLINE else "")}
 
 
 def cmd_wait(argv):
@@ -510,7 +628,8 @@ def cmd_wait(argv):
         if not any(run_(x) for x in out.values()) or (any_ and any(not run_(out[k]) for k in first)):
             break
         time.sleep(3)
-    res = [{"dir": k, **{kk: vv for kk, vv in x.items() if kk in ("status", "worker", "model", "error", "files", "edited", "via", "seconds")}}
+    res = [{"dir": k, **{kk: vv for kk, vv in with_result(k, x).items() if kk in ("status", "worker", "model", "error", "files", "edited", "via",
+                                                                                   "seconds", "result")}}
            for k, x in out.items()]
     print(json.dumps(res, ensure_ascii=False))
     ok = [x for x in res if not run_(x)] if any_ else res          # --any: chỉ xét việc đã xong (việc còn chạy không tính lỗi)
