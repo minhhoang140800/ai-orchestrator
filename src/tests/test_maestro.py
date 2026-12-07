@@ -931,7 +931,7 @@ class V140(unittest.TestCase):
             for mode in ("pro", "balanced", "turbo", "eco"):
                 t, md = self._md("CS" + mode, text="Viết 3 tiêu đề", mode=mode)
                 core = md.split("## Vai trò", 1)[1]                    # phần của app (không tính hướng dẫn người dùng)
-                self.assertLessEqual(len(core.splitlines()), 52, mode)
+                self.assertLessEqual(len(core.splitlines()), 55, mode)        # v16.6: +3 dòng khi nào hỏi (Hoàng duyệt)
                 self.assertEqual(len([x for x in md.splitlines() if x.startswith("## Chế độ")]), 1)
                 self.assertLessEqual(len(md.split("## Chế độ", 1)[1].split("\n## ", 1)[0].strip().splitlines()), 3, mode)   # chế độ: 1 dòng
         finally:
@@ -949,6 +949,30 @@ class V140(unittest.TestCase):
         self.assertIn("./rules/image.md", p)                           # nhắc đọc đúng file 1 lần
         t["session_started"] = True
         self.assertNotIn("./rules/image.md", NS["_build_prompt"](t, {"kind": "followup", "text": "tiếp"}))
+
+    def test_v166_ask_debug_review(self):
+        """v16.6: khi nào hỏi (mọi task); sửa lỗi tìm nguyên nhân trước + nhận góp ý soát code + kiểm worker (chỉ task Code)."""
+        t, md = self._md("AS1", text="Viết 3 tiêu đề")
+        sec = md.split("## Hỏi người dùng giữa chừng", 1)[1].split("\n## ", 1)[0]
+        for s in ("Chỉ hỏi khi", "không hoàn tác", "Trước khi làm", "điểm rẽ", "(đề xuất)", "Đã chọn:"):
+            self.assertIn(s, sec, s)
+        rules = NS["wdir"](t) / "rules"
+        for k in ("debug", "review"):                                  # task thường: không ghi, không liệt kê
+            self.assertNotIn(f"rules/{k}.md", md)
+            self.assertFalse((rules / f"{k}.md").exists(), k)
+        t = {"id": "AS2", "text": "sửa lỗi", "mode": "code", "kind": "code", "folder": "14 - AS2", "pdir": tempfile.mkdtemp()}
+        NS["write_claude_md"](t)
+        md = (NS["wdir"](t) / NS["md_name"](t)).read_text(encoding="utf-8")
+        rules = NS["wdir"](t) / "rules"
+        for k in ("debug", "review"):
+            self.assertIn(f"rules/{k}.md", md)
+            self.assertTrue((rules / f"{k}.md").is_file(), k)
+        self.assertIn("./rules/debug.md, tìm nguyên nhân trước khi sửa", md)
+        self.assertIn("Worker báo sửa xong chưa phải là xong", md)
+        dbg = (rules / "debug.md").read_text(encoding="utf-8")
+        self.assertIn("Chưa rõ nguyên nhân thì chưa sửa", dbg)
+        self.assertIn("3 lần sửa chưa qua: DỪNG", dbg)
+        self.assertIn("Kiểm từng mục với code thật", (rules / "review.md").read_text(encoding="utf-8"))
 
     def test_worker_brief_four_parts(self):
         _, md = self._md("WB1")

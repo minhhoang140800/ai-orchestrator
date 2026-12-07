@@ -95,9 +95,36 @@ def md_edit(pm):
 """
 
 
-MD_MODULES = {"image": md_image, "markup": md_markup, "drive": md_drive, "edit": md_edit}
+def md_debug(pm):
+    return """# Sửa lỗi: tìm nguyên nhân trước
+- Chưa rõ nguyên nhân thì chưa sửa. Đọc hết thông báo lỗi / stack trace (dòng, file, mã lỗi); làm lỗi hiện lại được (lệnh, bước cụ thể).
+- Xem gì vừa đổi (git diff, commit gần đây, cấu hình, phiên bản thư viện); so với chỗ tương tự đang chạy đúng.
+- Nhiều bước nối nhau: in/log dữ liệu ở từng bước để biết hỏng ở bước nào, không đoán.
+- Mỗi lần thử 1 giả thuyết, 1 thay đổi nhỏ; sai thì bỏ thay đổi đó rồi mới thử giả thuyết khác, không chồng nhiều bản sửa.
+- Sửa ở gốc, không che triệu chứng (bắt lỗi rồi bỏ qua, tăng timeout, sửa test cho qua). Có test thì thêm test tái hiện lỗi.
+- 3 lần sửa chưa qua: DỪNG, báo người dùng lỗi gì, đã thử gì, nghi chỗ nào (có thể sai từ thiết kế), không thử tiếp kiểu đoán mò.
+- Chỉ nêu nguyên nhân khi đã kiểm chứng; chưa chắc thì ghi rõ là nhận định.
+"""
+
+
+def md_review(pm):
+    return """# Nhận góp ý soát code
+- Kiểm từng mục với code thật trước khi sửa: lỗi có thật không, có đúng với dự án này không, sửa có làm hỏng chỗ khác không.
+- Mục sai / không áp dụng: không sửa, ghi 1 dòng lý do kỹ thuật. Mục chưa rõ: làm rõ trước, đừng sửa phần đã hiểu rồi đoán phần còn lại.
+- Thứ tự: lỗi nghiêm trọng (mất dữ liệu, bảo mật, crash) trước, rồi lỗi đơn giản, rồi phần phức tạp. Sửa từng mục, chạy test sau mỗi mục.
+- Góp ý ngoài yêu cầu ("thêm cho đầy đủ", tính năng chưa ai dùng): không làm, trừ khi người dùng duyệt.
+"""
+
+
+MD_MODULES = {"image": md_image, "markup": md_markup, "drive": md_drive, "edit": md_edit, "debug": md_debug, "review": md_review}
 MD_TITLES = {"image": "tạo ảnh, storyboard", "markup": "ảnh có đánh dấu (đọc/vẽ khung lỗi)",
-             "drive": "Google Drive/Sheets/Docs/Slides (đọc, sửa trực tiếp)", "edit": "worker sửa file trực tiếp (--edit)"}
+             "drive": "Google Drive/Sheets/Docs/Slides (đọc, sửa trực tiếp)", "edit": "worker sửa file trực tiếp (--edit)",
+             "debug": "sửa lỗi: tìm nguyên nhân trước", "review": "nhận góp ý soát code"}
+MD_CODE_ONLY = {"debug", "review"}   # chỉ task Code mới ghi + liệt kê (task khác không tốn thêm chữ)
+
+
+def md_keys(t):
+    return [k for k in MD_MODULES if k not in MD_CODE_ONLY or t.get("kind") == "code"]
 
 
 REPLY_STYLE = """Kiểu trả lời: TIÊU CHUẨN - rõ ràng, dễ hiểu, đủ thông tin.
@@ -138,8 +165,8 @@ def write_rules(t, pm):
     """Hướng dẫn chuyên biệt: ghi ra ./rules/*.md, Claude chỉ đọc khi task cần (CLAUDE.md lõi ngắn)."""
     d = wdir(t) / "rules"
     d.mkdir(parents=True, exist_ok=True)
-    for k, fn in MD_MODULES.items():
-        (d / f"{k}.md").write_text(fn(pm), encoding="utf-8")
+    for k in md_keys(t):
+        (d / f"{k}.md").write_text(MD_MODULES[k](pm), encoding="utf-8")
 
 
 def write_claude_md(t):
@@ -191,7 +218,7 @@ Tiêu chí đã dùng:
 - Viết tasks/criteria.md (đánh dấu BẮT BUỘC); tự soát theo đó, sửa và soát lại tới khi đạt (tối đa 4 vòng)."""
     need = md_needs(t)
     rules_md = "\n".join(f"- rules/{k}.md — {MD_TITLES[k]}" + ("  <- task này có vẻ cần: đọc trước khi làm phần đó" if k in need else "")
-                         for k in MD_MODULES)
+                         for k in md_keys(t))
     style = REPLY_STYLE
     txt = f"""# Task {t['id']}
 Thứ tự ưu tiên khi các hướng dẫn khác nhau: tin nhắn hiện tại > Hướng dẫn của người dùng > Ghi nhớ về người dùng (gửi kèm
@@ -236,6 +263,9 @@ file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điề
 {"- Bước QUÁ khó (đã thử không ra): ghi xhigh vào tasks/effort.txt -> lượt sau chạy mức cao nhất." if mode == 'pro' else ""}
 
 ## Hỏi người dùng giữa chừng
+- Chỉ hỏi khi: thiếu dữ kiện bắt buộc không tra được; 2 hướng hợp lý cho sản phẩm khác hẳn nhau (chọn sai phải làm lại nhiều); việc không hoàn tác được / ra ngoài máy chưa duyệt (xoá dữ liệu, phát hành, gửi tin, tốn tiền). Chi tiết nhỏ: tự quyết.
+- Trước khi làm (việc lớn): gom 1 câu, kèm 2-3 dòng bạn hiểu yêu cầu thế nào. Giữa chừng: chỉ ở điểm rẽ mới (sửa rộng hơn dự kiến, kết quả khác hẳn mong đợi, sắp tới bước không hoàn tác), làm xong phần không phụ thuộc rồi mới hỏi.
+- Mỗi lần 1 câu, có 1 lựa chọn "(đề xuất)". Điều đã tự quyết mà người dùng có thể muốn khác: 1 dòng "Đã chọn: ..." trong câu trả lời.
 Cần người dùng chọn/duyệt mới làm tiếp được: ghi ./question.md (dòng 1: câu hỏi; mỗi lựa chọn 1 dòng "A - <ngắn gọn>", thêm
 " (đề xuất)" nếu có) rồi dừng lượt; app hiện thành nút bấm. Câu trả lời không chép lại câu hỏi / các lựa chọn (app tự ghép). Người dùng chỉ thấy tin CUỐI của lượt: viết câu trả lời đầy đủ ở tin cuối, sau lệnh cuối cùng.
 
@@ -452,7 +482,8 @@ Task này là một cuộc trò chuyện nhiều lượt.
 4. CHẠY THỬ: chạy build/test/lint có sẵn của dự án; không có test thì chạy chương trình hoặc đoạn kiểm tra ngắn.
    Giao diện web: chạy server local rồi "{py}" "{app}" check page <url> [--steps '[{{"click":"#id"}}]'] (5 cỡ màn hình:
    chữ tràn/cắt, nút nhỏ, lỗi console + contact.png) rồi tự xem ảnh, sửa chỗ lệch.
-5. Lỗi -> sửa -> chạy lại tới khi qua (tối đa 3 vòng cho một lỗi; vẫn lỗi thì báo rõ lỗi gì, đã thử gì).
+5. Lỗi / test fail / chạy sai: đọc ./rules/debug.md, tìm nguyên nhân trước khi sửa -> sửa -> chạy lại tới khi qua (tối đa 3 vòng
+   cho một lỗi; vẫn lỗi thì dừng, báo rõ lỗi gì, đã thử gì, nghi chỗ nào).
 - App tự lưu điểm khôi phục thư mục dự án trước mỗi lượt (nút Khôi phục). Không xoá file/thư mục của dự án ngoài yêu cầu.
 - Lệnh chạy lâu (server): chạy nền, nhớ tắt khi xong.
 
@@ -460,6 +491,8 @@ Task này là một cuộc trò chuyện nhiều lượt.
 - Giao codex: viết/chạy test, build và đọc log dài, sửa giống nhau ở nhiều file, soát diff khi thay đổi lớn/khó, ảnh/asset, research
   nhiều chủ đề (--edit <thư mục con của dự án> khi cần sửa thẳng). Việc nhỏ làm nhanh hơn tự làm thì tự làm. Mỗi lượt app gửi kèm
   hạn mức: ChatGPT dư thì giao trước, sắp hết thì tự làm.
+- Worker báo sửa xong chưa phải là xong: xem file đã đổi (status.json "edited" / git diff) và chạy lại test rồi mới báo "đã sửa".
+- Nhận góp ý soát code (codex hay người khác): đọc ./rules/review.md, kiểm từng mục với code thật trước khi sửa.
 - Build: app đã giới hạn số luồng (CARGO_BUILD_JOBS, CMAKE_BUILD_PARALLEL_LEVEL, MAKEFLAGS) để máy không đơ; không tự đặt -j cao hơn.
 
 ## Thiếu phần mềm
