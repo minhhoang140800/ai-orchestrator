@@ -25,7 +25,7 @@ import uuid
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 # Chỉ dùng trong gói trả phí (Claude Pro/Max, ChatGPT) — cố định trong code, không phải tuỳ chọn hay luật cho AI:
 # xoá biến môi trường API key / tính phí theo API để claude, codex (và mọi lệnh con) luôn dùng tài khoản gói đã đăng nhập.

@@ -2376,3 +2376,80 @@ class V165(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestBranchAndChatZip(unittest.TestCase):
+    """v16.7: sửa tin đã gửi / làm lại câu trả lời giữ các phiên bản; xuất - nhập đoạn chat .zip."""
+
+    def mk(self):
+        r = NS["new_task"]("Viết slogan cho game")
+        t = NS["TASKS"][r["id"]]
+        tm = NS["tmsg"]
+        tm(t, "user", "Viết slogan cho game")
+        tm(t, "work", "", status="done")
+        tm(t, "claude", "Slogan A")
+        tm(t, "user", "Ngắn hơn")
+        tm(t, "claude", "A ngắn")
+        t["status"] = "done"
+        t["session_started"] = True
+        return t
+
+    def test_edit_regen_branch(self):
+        t, act = self.mk(), NS["act"]
+        self.assertEqual(act(t["id"], "edit", "Ngắn hơn nữa", idx=3), {"ok": True})
+        self.assertEqual([m["text"] for m in t["messages"]][3:], ["Ngắn hơn nữa"])
+        self.assertEqual(t["status"], "queued")
+        self.assertIn("sửa lại", t["next"]["text"])
+        self.assertIn("Ngắn hơn nữa", t["next"]["text"])
+        self.assertEqual(act(t["id"], "edit", "x", idx=1)["error"], "Đợi task chạy xong rồi sửa hoặc làm lại")
+        NS["tmsg"](t, "claude", "A rất ngắn")
+        t["status"] = "done"
+        self.assertEqual(act(t["id"], "regen", idx=4), {"ok": True})       # làm lại câu trả lời -> phiên bản thứ 3 của tin 3
+        self.assertEqual(t["alts"]["3"]["cur"], 2)
+        self.assertEqual(len(t["alts"]["3"]["vers"]), 3)
+        self.assertEqual(t["messages"][3]["text"], "Ngắn hơn nữa")
+        t["status"] = "done"
+        self.assertEqual(act(t["id"], "branch", "0", idx=3), {"ok": True})  # về bản gốc: đủ tin nhắn cũ
+        self.assertEqual([m["text"] for m in t["messages"]][3:], ["Ngắn hơn", "A ngắn"])
+        self.assertIn("phiên bản 1", t["branch_note"])
+        self.assertEqual(act(t["id"], "branch", "1", idx=3), {"ok": True})
+        self.assertEqual([m["text"] for m in t["messages"]][3:], ["Ngắn hơn nữa", "A rất ngắn"])
+        self.assertIn("error", act(t["id"], "branch", "9", idx=3))
+        self.assertIn("error", act(t["id"], "edit", "y", idx=2))           # tin của AI: không sửa
+        # nhánh lồng nhau: sửa tin 0 cất cả nhánh của tin 3; quay lại thì nhánh đó còn nguyên
+        self.assertEqual(act(t["id"], "edit", "Viết tagline", idx=0), {"ok": True})
+        self.assertEqual(list(t["alts"]), ["0"])
+        t["status"] = "done"
+        act(t["id"], "branch", "0", idx=0)
+        self.assertEqual(sorted(t["alts"]), ["0", "3"])
+        self.assertEqual(t["messages"][3]["text"], "Ngắn hơn nữa")
+        t.pop("next", None)
+        act(t["id"], "send", "Tiếp")                                          # tin kế tiếp báo AI phiên bản đang chọn
+        self.assertIn("đã chọn lại phiên bản", t["next"]["text"])
+        self.assertEqual(t["messages"][-1]["text"], "Tiếp")
+        d = NS["task_detail"](t)
+        self.assertEqual(d["alts"]["0"], {"n": 2, "cur": 0})
+
+    def test_chat_zip_roundtrip(self):
+        t = self.mk()
+        (NS["tdir"](t) / "input" / "a.png").write_bytes(b"png")
+        b, name = NS["export_chat"](t["id"])
+        self.assertTrue(name.endswith(".zip"))
+        r = NS["import_chat"](b)
+        self.assertTrue(r.get("ok"), r)
+        n = NS["TASKS"][r["id"]]
+        self.assertEqual([m["text"] for m in n["messages"]], [m["text"] for m in t["messages"]])
+        self.assertEqual(n["status"], "done")
+        self.assertFalse(n["session_started"])
+        self.assertIn("Slogan A", n.get("handover", ""))
+        self.assertEqual((NS["tdir"](n) / "input" / "a.png").read_bytes(), b"png")
+        self.assertIn("error", NS["import_chat"](b"not a zip"))
+        import zipfile
+        bad = io.BytesIO()
+        with zipfile.ZipFile(bad, "w") as z:
+            z.writestr("chat.json", json.dumps({"maestro_chat": 1, "messages": []}))
+            z.writestr("input/../../evil.txt", "x")
+        r2 = NS["import_chat"](bad.getvalue())
+        self.assertTrue(r2.get("ok"))
+        self.assertTrue((NS["tdir"](NS["TASKS"][r2["id"]]) / "input" / "evil.txt").exists())
+        self.assertFalse((NS["tdir"](NS["TASKS"][r2["id"]]).parent / "evil.txt").exists())

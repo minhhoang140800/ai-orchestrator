@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <title>Maestro</title>
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <style>
@@ -144,7 +144,7 @@ a.lnk{overflow-wrap:anywhere;cursor:pointer}a.lnk:hover{text-decoration-thicknes
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 14px;border-radius:8px;display:none;z-index:9;max-width:90vw}
 .spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;flex:none}
 @keyframes s{to{transform:rotate(360deg)}}
-@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{max-height:38vh}}
+@media (max-width:760px){.app{grid-template-columns:1fr;grid-template-rows:auto 1fr}.app>aside{max-height:38vh}}
 
 /* ===== Maestro · Porcelain (chỉ giao diện sáng) ===== */
 :root{color-scheme:light;--bg:#FFFFFF;--side:#F5F5F5;--panel:#FFFFFF;--ink:#202020;--mute:#737373;--line:#E4E4E4;--soft:#F5F5F5;
@@ -312,7 +312,7 @@ button,.newtask,.tlist button,.pop button{transition:background var(--t),border-
 svg.i{width:18px;height:18px;stroke-width:1.75}
 /* khung app + thanh bên */
 html,body{height:100%}.app{height:100dvh;grid-template-columns:264px minmax(0,1fr)}
-.app.nosb{grid-template-columns:minmax(0,1fr)}.app.nosb aside{display:none}
+.app.nosb{grid-template-columns:minmax(0,1fr)}.app.nosb>aside{display:none}
 aside{padding:0 12px;background:var(--side)}
 .brand{height:56px;padding:0 4px;gap:10px;font-size:16px;font-weight:600;box-sizing:border-box}
 .brand .sbt{margin-left:auto;color:var(--mute)}.brand .bt{display:flex;align-items:baseline;gap:6px}.ver{margin-left:0}
@@ -411,7 +411,7 @@ display:flex;align-items:center;justify-content:center;background:#fff;border:1p
 .mmenu button:focus-visible{outline-offset:-2px}.mmenu{z-index:60}
 /* điện thoại (Dùng trên điện thoại): thanh bên thành ngăn kéo, hộp thoại vừa màn hình */
 @media (max-width:760px){.app{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)}
-.app:not(.nosb) aside{position:fixed;left:0;top:0;bottom:0;width:min(84vw,320px);max-height:none;z-index:20}
+.app:not(.nosb)>aside{position:fixed;left:0;top:0;bottom:0;width:min(84vw,320px);max-height:none;z-index:20}
 .app:not(.nosb)::after{content:"";position:fixed;inset:0;background:rgba(0,0,0,.32);z-index:19}
 .ov{padding:10px 8px}.modal{max-height:calc(100dvh - 20px)}.mfoot{flex-wrap:wrap;gap:6px}
 .crumb{padding:0 10px 0 12px}.crumb>span:not(.grow){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.crumb button{white-space:nowrap;flex:none}
@@ -419,7 +419,24 @@ display:flex;align-items:center;justify-content:center;background:#fff;border:1p
 .home .recent{order:1;margin-top:0}.home .freebar{order:2}.home .comp{order:3;margin-top:auto}
 .thead{padding:0 8px 0 10px;gap:4px}.thead h1{max-width:none;flex:1 1 auto;min-width:0}.thead .grow{display:none}
 .thead .bl,.crumb .bl,.thead .hst,.thead .kchip{display:none}.thead .wbtn,.thead .pbtn,.crumb .wbtn,.crumb .pbtn{padding:0 8px;flex:none}
-.thead>button{flex:none}}
+.thead>button{flex:none}
+/* khóa chiều ngang theo màn hình: vuốt lên xuống không trôi sang 2 bên; bảng/khối code vẫn tự cuộn ngang trong khung của nó */
+html,body{overflow-x:hidden;overscroll-behavior-x:none;max-width:100%}.app{overflow:hidden;width:100%;max-width:100vw}
+.scroll{overflow-x:hidden;overscroll-behavior-x:none}.thread{min-width:0;max-width:100%}
+.comp textarea{font-size:16px}  /* iPhone tự phóng to trang khi gõ vào ô chữ < 16px */
+/* Activity: phủ kín màn hình thay vì cột 320px bên phải (cột đó ép đoạn chat còn ~70px) */
+main.withact .scroll,main.withact .compwrap,main.withact #decbar{margin-right:0}
+main.withact .actp{position:fixed;inset:0;width:auto;z-index:30;border-left:0;padding-bottom:max(20px,env(safe-area-inset-bottom))}
+.actp .ah{padding:12px 10px 12px 16px}.actp .ah button{width:40px;height:40px;font-size:22px}}
+.medit{align-self:stretch;margin-left:auto;width:min(100%,640px);background:#F3F3F3;border-radius:18px;padding:10px 12px}
+.medit textarea{width:100%;border:0;background:transparent;resize:none;font-size:15px;line-height:1.6;padding:2px 4px;min-height:48px}.medit textarea:focus{outline:none}
+.medit .row{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}.medit button{height:32px;padding:0 14px;border-radius:999px}
+.mver{display:inline-flex;align-items:center;gap:0;margin-right:2px;font-variant-numeric:tabular-nums}.mver b{font-weight:500;color:var(--mute);font-size:12px;padding:0 2px}
+.mver button:disabled{opacity:.3;cursor:default}.mwrap .macts:has(.mver){opacity:1}
+.claude .txt .math[data-d]{display:block;overflow-x:auto;overflow-y:hidden;margin:6px 0 12px;text-align:center}.claude .txt .math:not([data-ok]){font-family:var(--mono);font-size:13px;white-space:pre-wrap}
+.mmd{margin:8px 0 14px;overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff}.mmd svg{max-width:100%;height:auto;display:block;margin:0 auto}
+.mmd:not([data-ok="1"]) pre{margin:0;font:13px/1.55 var(--mono);white-space:pre-wrap}
+@media (hover:none){.macts{opacity:1!important;height:34px}.macts button{padding:8px}}
 @media (hover:none){.wbtn[data-tip]:hover::after{display:none}}
 </style>
 </head>
@@ -1541,7 +1558,7 @@ const AIN = { claude: "Claude", codex: "ChatGPT / Codex" };
 const WN = { codex: "ChatGPT", judge: "Chấm độc lập" };
 const PH_NEW = "Giao việc đi, Maestro chịu được";
 const PH_MORE = "Giao thêm việc đi, Maestro chịu được";
-const LU = {"scale": "<path d=\"m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"M7 21h10\" /> <path d=\"M12 3v18\" /> <path d=\"M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2\" />", "plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />", "arrow-up": "<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />", "chevron-down": "<path d=\"m6 9 6 6 6-6\" />", "chevron-up": "<path d=\"m18 15-6-6-6 6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />", "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />", "paperclip": "<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />", "trash-2": "<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />", "file-spreadsheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M8 13h2\" /> <path d=\"M14 13h2\" /> <path d=\"M8 17h2\" /> <path d=\"M14 17h2\" />", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />", "file-code": "<path d=\"M10 12.5 8 15l2 2.5\" /> <path d=\"m14 12.5 2 2.5-2 2.5\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z\" />", "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />", "pin": "<path d=\"M12 17v5\" /> <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "folder-kanban": "<path d=\"M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z\" /> <path d=\"M8 10v4\" /> <path d=\"M12 10v2\" /> <path d=\"M16 10v6\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />", "layout-template": "<rect width=\"18\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"9\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" /> <rect width=\"5\" height=\"7\" x=\"16\" y=\"14\" rx=\"1\" />", "activity": "<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />", "circle-x": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m15 9-6 6\" /> <path d=\"m9 9 6 6\" />", "circle-pause": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <line x1=\"10\" x2=\"10\" y1=\"15\" y2=\"9\" /> <line x1=\"14\" x2=\"14\" y1=\"15\" y2=\"9\" />", "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />", "brain": "<path d=\"M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z\" /> <path d=\"M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z\" /> <path d=\"M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4\" /> <path d=\"M17.599 6.5a3 3 0 0 0 .399-1.375\" /> <path d=\"M6.003 5.125A3 3 0 0 0 6.401 6.5\" /> <path d=\"M3.477 10.896a4 4 0 0 1 .585-.396\" /> <path d=\"M19.938 10.5a4 4 0 0 1 .585.396\" /> <path d=\"M6 18a4 4 0 0 1-1.967-.516\" /> <path d=\"M19.967 17.484A4 4 0 0 1 18 18\" />", "zap": "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\" />", "leaf": "<path d=\"M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z\" /> <path d=\"M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12\" />", "code": "<polyline points=\"16 18 22 12 16 6\" /> <polyline points=\"8 6 2 12 8 18\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "external-link": "<path d=\"M15 3h6v6\" /> <path d=\"M10 14 21 3\" /> <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />"};   // Lucide (ISC)
+const LU = {"scale": "<path d=\"m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"M7 21h10\" /> <path d=\"M12 3v18\" /> <path d=\"M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2\" />", "plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />", "arrow-up": "<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />", "chevron-down": "<path d=\"m6 9 6 6 6-6\" />", "chevron-up": "<path d=\"m18 15-6-6-6 6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />", "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />", "paperclip": "<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />", "trash-2": "<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />", "file-spreadsheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M8 13h2\" /> <path d=\"M14 13h2\" /> <path d=\"M8 17h2\" /> <path d=\"M14 17h2\" />", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />", "file-code": "<path d=\"M10 12.5 8 15l2 2.5\" /> <path d=\"m14 12.5 2 2.5-2 2.5\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z\" />", "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />", "pin": "<path d=\"M12 17v5\" /> <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "folder-kanban": "<path d=\"M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z\" /> <path d=\"M8 10v4\" /> <path d=\"M12 10v2\" /> <path d=\"M16 10v6\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />", "layout-template": "<rect width=\"18\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"9\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" /> <rect width=\"5\" height=\"7\" x=\"16\" y=\"14\" rx=\"1\" />", "activity": "<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />", "circle-x": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m15 9-6 6\" /> <path d=\"m9 9 6 6\" />", "circle-pause": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <line x1=\"10\" x2=\"10\" y1=\"15\" y2=\"9\" /> <line x1=\"14\" x2=\"14\" y1=\"15\" y2=\"9\" />", "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />", "brain": "<path d=\"M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z\" /> <path d=\"M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z\" /> <path d=\"M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4\" /> <path d=\"M17.599 6.5a3 3 0 0 0 .399-1.375\" /> <path d=\"M6.003 5.125A3 3 0 0 0 6.401 6.5\" /> <path d=\"M3.477 10.896a4 4 0 0 1 .585-.396\" /> <path d=\"M19.938 10.5a4 4 0 0 1 .585.396\" /> <path d=\"M6 18a4 4 0 0 1-1.967-.516\" /> <path d=\"M19.967 17.484A4 4 0 0 1 18 18\" />", "zap": "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\" />", "leaf": "<path d=\"M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z\" /> <path d=\"M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12\" />", "code": "<polyline points=\"16 18 22 12 16 6\" /> <polyline points=\"8 6 2 12 8 18\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "external-link": "<path d=\"M15 3h6v6\" /> <path d=\"M10 14 21 3\" /> <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />"};   // Lucide (ISC)
 const lu = (n) => `<svg class="i" viewBox="0 0 24 24">${LU[n] || ""}</svg>`;
 const I = {
   chat: '<svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v11H8l-4 4z"/></svg>',
@@ -1565,7 +1582,7 @@ const I = {
 };
 let S = null, T = null, sel = sessionStorage.getItem("sel") || "", files = [], prev = {}, tab = "acc", form = null, firstRun = false;
 let view = "", lib = null, libTab = "tasks", libQ = "";
-let fetchedAt = 0, openW = new Set(), closedW = new Set(), renaming = false;
+let fetchedAt = 0, openW = new Set(), closedW = new Set(), renaming = false, mEditing = false;   // mEditing: đang sửa tin đã gửi ngay trong đoạn chat
 
 async function api(path, body) {
   const o = { headers: { "X-AIO": "1" } };
@@ -1595,13 +1612,45 @@ document.addEventListener("drop", (e) => {
   if (!$("txt") || !e.dataTransfer.files.length) return;
   files.push(...e.dataTransfer.files); renderAtts(); $("txt").focus();
 });
-function mdInline(l) {
+// công thức (KaTeX) + sơ đồ (Mermaid): chỉ tải thư viện khi câu trả lời có dùng; mất mạng thì vẫn hiện chữ gốc
+const CDN = "https://cdn.jsdelivr.net/npm/", _lib = {}, _mmdSvg = new Map();
+function loadLib(k) {
+  if (_lib[k]) return _lib[k];
+  if (k === "katex") {
+    const l = document.createElement("link"); l.rel = "stylesheet"; l.href = CDN + "katex@0.16.11/dist/katex.min.css"; document.head.appendChild(l);
+    _lib[k] = new Promise((ok, no) => { const s = document.createElement("script"); s.src = CDN + "katex@0.16.11/dist/katex.min.js"; s.onload = () => ok(window.katex); s.onerror = no; document.head.appendChild(s); });
+  } else _lib[k] = import(CDN + "mermaid@11/dist/mermaid.esm.min.mjs").then((m) => { m.default.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral", fontFamily: "inherit" }); return m.default; });
+  _lib[k].catch(() => { delete _lib[k]; });
+  return _lib[k];
+}
+function rich(root) {
+  const ms = root.querySelectorAll(".math:not([data-ok])"), gs = root.querySelectorAll(".mmd:not([data-ok])");
+  if (ms.length) loadLib("katex").then((k) => ms.forEach((el) => { try { k.render(el.dataset.tex, el, { displayMode: !!el.dataset.d, throwOnError: false }); el.dataset.ok = 1; } catch (e) {} })).catch(() => {});
+  if (gs.length) loadLib("mermaid").then(async (mm) => {
+    for (const el of gs) {
+      const src = el.dataset.src; let svg = _mmdSvg.get(src);
+      if (!svg) try { svg = (await mm.render("mmd" + Math.random().toString(36).slice(2), src)).svg; _mmdSvg.set(src, svg); } catch (e) { el.dataset.ok = "err"; continue; }
+      el.innerHTML = svg; el.dataset.ok = 1;
+    }
+  }).catch(() => {});
+}
+function mdInline(l) {      // công thức trong dòng: \( \), $$ $$, $..$ (chỉ khi có ký hiệu toán, tránh nhầm giá tiền $5)
+  const ms = [];
+  l = l.replace(/`[^`]+`|\\\((.+?)\\\)|\$\$(.+?)\$\$|(^|[^\\$\w])\$([^\s$\d][^$\n]*?)\$(?![\w$])/g, (m, a, b, pre, c) => {
+    if (m[0] === "`") return m;      // trong `code`: giữ nguyên
+    if (c !== undefined && (!/[\\^_{}=]/.test(c) || /\s$/.test(c))) return m;
+    ms.push(a ?? b ?? c); return `${pre || ""}\u0001${ms.length - 1}\u0001`;
+  });
+  return mdInline0(l).replace(/\u0001(\d+)\u0001/g, (m, i) => `<span class="math" data-tex="${ms[i]}">${ms[i]}</span>`);
+}
+function mdInline0(l) {
   return linkify(l.replace(/`([^`]+)`/g, (m, c) => PATH_RE.test(c) ? `<a class="lnk path" href="#" data-path="${c}" title="Mở thư mục"><code>${c}</code></a>` : `<code>${c}</code>`)
     .replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<i>$2</i>"));
 }
 function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (•/1.), bảng, khối code; "## Chi tiết" -> khối thu gọn
   const out = []; let tb = null, code = null, lang = "", det = false;
   const cblk = () => { const plain = !lang || /^(text|txt|plain|prompt|writing|md|markdown)$/i.test(lang);   // văn bản để copy: xuống dòng tự nhiên
+    if (/^mermaid$/i.test(lang)) { const src = code.join("\n"); out.push(`<div class="mmd" data-src="${src}"><pre><code>${src}</code></pre></div>`); code = null; return; }   // sơ đồ: vẽ sau (rich())
     out.push(`<div class="cblk${plain ? " plain" : ""}">${lang && !plain ? `<span class="clang">${lang}</span>` : ""}<button class="cpy" data-cpy="1" title="Copy" aria-label="Copy">${lu("copy")}</button><pre><code>${code.join("\n")}</code></pre></div>`); code = null; };
   const st = [];        // danh sách đang mở (lồng nhau): {k: "ul"|"ol", ind: số dấu cách đầu dòng}; mục cuối của mỗi cấp còn mở <li>
   const endList = (ind = -1) => { while (st.length && st[st.length - 1].ind > ind) out.push(`</li></${st.pop().k}>`); };
@@ -1615,9 +1664,18 @@ function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (�
   };
   const flushT = () => { if (!tb) return; const rows = tb.filter((r) => !/^\|?\s*:?-{2,}/.test(r)).map((r) => r.replace(/^\||\|$/g, "").split("|").map((c) => mdInline(c.trim())));
     out.push(`<div class="mdt"><table>${rows.map((r, i) => `<tr>${r.map((c) => i ? `<td>${c}</td>` : `<th>${c}</th>`).join("")}</tr>`).join("")}</table></div>`); tb = null; };
+  let mb = null;        // khối công thức $$ ... $$ / \[ ... \] nhiều dòng
   for (const raw of esc(s).split("\n")) {
     if (/^\s*```/.test(raw)) { if (code) cblk(); else { endList(); flushT(); code = []; lang = (raw.match(/```\s*([\w+#.-]*)/) || [])[1] || ""; } continue; }
     if (code) { code.push(raw); continue; }
+    if (mb) { if (/(\$\$|\\\])\s*$/.test(raw)) { mb.push(raw.replace(/(\$\$|\\\])\s*$/, "")); out.push(`<div class="math" data-tex="${mb.join("\n")}" data-d="1">${mb.join("\n")}</div>`); mb = null; } else mb.push(raw); continue; }
+    const mo = raw.match(/^\s*(\$\$|\\\[)(.*?)\s*$/);
+    if (mo) {
+      const close = mo[1] === "$$" ? /^(.*?)\$\$$/ : /^(.*?)\\\]$/, one = mo[2].match(close);
+      endList(); flushT();
+      if (one) out.push(`<div class="math" data-tex="${one[1]}" data-d="1">${one[1]}</div>`); else mb = [mo[2]];
+      continue;
+    }
     if (/^\s*\|.*\|\s*$/.test(raw)) { endList(); (tb = tb || []).push(raw.trim()); continue; }
     flushT();
     const l = mdInline(raw);
@@ -1636,6 +1694,7 @@ function md(s) {      // markdown gọn: tiêu đề, danh sách lồng nhau (�
     out.push(h ? `<h${h[1].length <= 2 ? 2 : 3}>${h[2]}</h${h[1].length <= 2 ? 2 : 3}>` : l.trim() ? `<p>${l}</p>` : "");
   }
   if (code) cblk();
+  if (mb) out.push(`<p>${mb.join("<br>")}</p>`);
   flushT(); endList();
   if (det) out.push("</details>");
   return out.join("");
@@ -1708,7 +1767,7 @@ async function loadTask() {
   const snap = JSON.stringify(clean);
   const changed = !T || T.id !== d.id || snap !== lastSnap || pendingRender;
   T = clean; T._now = now;
-  if (!changed || renaming) return;
+  if (!changed || renaming || mEditing) { if (changed && mEditing) pendingRender = true; return; }
   if (selecting()) { pendingRender = true; return; }   // chờ bỏ chọn rồi mới cập nhật
   if (typing()) { pendingRender = true; setTimeout(idleRender, TYPE_IDLE + 50); return; }   // đang gõ: vẽ lại sau, gõ không bị khựng
   lastSnap = snap; pendingRender = false;
@@ -1718,7 +1777,7 @@ let lastKey = 0;
 const TYPE_IDLE = 1200;          // ms sau phím cuối mới vẽ lại đoạn chat (vẽ lại cả đoạn chat dài làm gõ bị trễ)
 const typing = () => Date.now() - lastKey < TYPE_IDLE;
 function idleRender() {
-  if (!pendingRender || !T || renaming || selecting()) return;
+  if (!pendingRender || !T || renaming || mEditing || selecting()) return;
   if (typing()) return void setTimeout(idleRender, TYPE_IDLE + 50);
   pendingRender = false; lastSnap = JSON.stringify({ ...T, _now: undefined }); renderTask();
 }
@@ -1738,7 +1797,7 @@ function patchThread(el, parts) {     // chỉ thay tin nhắn có thay đổi (
   while (kids.length > parts.length) el.lastElementChild.remove();
 }
 const setHtml = (el, h) => { if (el && el._h !== h) { el.innerHTML = h; el._h = h; } };   // chỉ thay DOM khi nội dung đổi
-document.addEventListener("selectionchange", () => { if (pendingRender && !selecting() && T && !renaming) { pendingRender = false; lastSnap = JSON.stringify({ ...T, _now: undefined }); renderTask(); } });
+document.addEventListener("selectionchange", () => { if (pendingRender && !selecting() && T && !renaming && !mEditing) { pendingRender = false; lastSnap = JSON.stringify({ ...T, _now: undefined }); renderTask(); } });
 
 /* ---------------- sidebar ---------------- */
 function aiDot(a) { return a.pending ? "pend" : a.blocked || a.limit_until ? "bad" : a.ok ? "ok" : a.ok === false ? "bad" : ""; }
@@ -1961,7 +2020,7 @@ function stopMode() { return !!(T && $("taskComp") && T.status === "running" && 
 function sendIcon() {
   const b = $("bSend"); if (!b || b.disabled) return; const st = stopMode();
   const queue = !!(T && $("taskComp") && T.status === "running" && !st);     // đang chạy + có chữ: Claude nhận ngay, làm cùng
-  b.innerHTML = st ? STOP : I.send; b.classList.add("sq");
+  const ic = st ? "stop" : "send"; if (b.dataset.ic !== ic) { b.innerHTML = st ? STOP : I.send; b.dataset.ic = ic; } b.classList.add("sq");   // không vẽ lại icon mỗi phím
   b.title = st ? "Dừng và hủy task đang làm" : queue ? "Gửi thêm" : "Gửi (Enter · Shift+Enter xuống dòng)";
 }
 const DRAFT = {};          // bản nháp ô nhập riêng cho từng đoạn chat (chữ + file đính kèm); chữ giữ cả khi tải lại trang
@@ -2045,7 +2104,15 @@ document.addEventListener("paste", (e) => {
   ta.value = ta.value.slice(0, p) + txt + ta.value.slice(ta.selectionEnd ?? p); ta.selectionStart = ta.selectionEnd = p + txt.length;
   fit(ta); ta.dispatchEvent(new Event("input"));
 });
-function fit(ta) { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + "px"; if (ta.id === "txt") paintLinks(ta); }
+function fit(ta) {      // gõ thêm chữ: chỉ nới cao khi cần; xoá bớt mới đo lại (thu về "auto" mỗi phím làm khung chat co giãn, chữ nháy trên điện thoại)
+  const n = ta.value.length, shorter = n < (ta._fl || 0); ta._fl = n;
+  if (shorter || !ta.style.height) {
+    const sc = document.querySelector(".scroll"), sct = sc && sc.scrollTop, tst = ta.scrollTop;
+    ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 240) + "px";
+    if (sc && sc.scrollTop !== sct) sc.scrollTop = sct; if (ta.scrollTop !== tst) ta.scrollTop = tst;
+  } else if (ta.scrollHeight > ta.clientHeight && ta.offsetHeight < 240) ta.style.height = Math.min(ta.scrollHeight + 2, 240) + "px";
+  if (ta.id === "txt") paintLinks(ta);
+}
 // ô nhập: link hiện xanh gạch chân (lớp chữ nằm dưới textarea trong suốt, chỉ bật khi có link); Ctrl/⌘ + bấm để mở
 const BK_CSS = ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "wordSpacing", "textIndent", "paddingTop", "paddingRight",
   "paddingBottom", "paddingLeft", "tabSize"];
@@ -2074,7 +2141,7 @@ function renderAtts() {
   paintTpl(); sendIcon(); saveDraft();
 }
 $("fileIn").onchange = (e) => { files.push(...e.target.files); e.target.value = ""; renderAtts(); };
-function busy(on, label) { const b = $("bSend"); if (!b) return; b.disabled = on; b.innerHTML = on ? `<span class="spin"></span>` : I.send; $("cHint").textContent = label || ""; if (!on) sendIcon(); }
+function busy(on, label) { const b = $("bSend"); if (!b) return; b.disabled = on; b.innerHTML = on ? `<span class="spin"></span>` : I.send; b.dataset.ic = on ? "" : "send"; $("cHint").textContent = label || ""; if (!on) sendIcon(); }
 
 /* ---------------- lịch sử task + file kết quả ---------------- */
 const fsize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
@@ -2082,10 +2149,11 @@ async function openLib(force) {
   view = "lib"; sel = ""; sessionStorage.removeItem("sel"); T = null; renderSide();
   $("main").innerHTML = `<div class="thead"><h1>Lịch sử &amp; file</h1><span class="grow"></span>
       <div class="seg"><button data-libtab="tasks">Task</button><button data-libtab="files">Thư viện</button></div>
-      <input type="text" id="libQ" placeholder="Tìm…" style="max-width:220px" value="${esc(libQ)}"><button class="ghost icon" id="libR" title="Quét lại">${I.refresh}</button></div>
+      <input type="text" id="libQ" placeholder="Tìm…" style="max-width:220px" value="${esc(libQ)}"><button class="ghost icon" id="libR" title="Quét lại">${I.refresh}</button><button class="ghost" id="libImp" title="Mở lại đoạn chat đã xuất (.zip) thành task mới">Nhập chat</button></div>
     <div class="scroll"><div class="lib" id="libBody"><div class="hint">Đang tải…</div></div></div>`;
   $("libQ").oninput = (e) => { libQ = e.target.value; renderLib(); };
   $("libR").onclick = () => openLib(true);
+  $("libImp").onclick = importChat;
   lib = await api("/api/registry" + (force ? "?force=1" : "")); renderLib();
 }
 function renderLib() {
@@ -2278,10 +2346,11 @@ function ago(ts) { if (!ts) return ""; const s = Math.max(0, Date.now() / 1000 -
 setInterval(() => document.querySelectorAll("[data-ago]").forEach((e) => { const ts = +e.dataset.ago; if (ts) e.textContent = ago(ts); }), 50000);   // "x phút trước" tự cập nhật
 function mts(m) { return m.ts || (m.time ? new Date(String(m.time).replace(" ", "T")).getTime() / 1000 : 0); }
 function mActs(m, i, who) {
-  const busy = ["running", "queued", "login"].includes(T.status);
+  const busy = ["running", "queued", "login"].includes(T.status), al = (T.alts || {})[i];
   return `<div class="macts"><span class="mt" data-ago="${mts(m) || ""}" title="${esc(m.time || "")}">${esc(ago(mts(m)))}</span>
-    ${!busy ? `<button data-mretry="${i}" title="${who === "user" ? "Gửi lại yêu cầu này" : "Làm lại câu trả lời này"}"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg></button>` : ""}
-    ${who === "user" ? `<button data-medit="${i}" title="Sửa và gửi lại">${I.edit}</button>` : ""}
+    ${who === "user" && al && al.n > 1 ? `<span class="mver"><button data-mver="${i}:${al.cur - 1}" ${al.cur ? "" : "disabled"} title="Phiên bản trước" aria-label="Phiên bản trước">${lu("chevron-left")}</button><b>${al.cur + 1}/${al.n}</b><button data-mver="${i}:${al.cur + 1}" ${al.cur < al.n - 1 ? "" : "disabled"} title="Phiên bản sau" aria-label="Phiên bản sau">${lu("chevron-right")}</button></span>` : ""}
+    ${!busy ? `<button data-mretry="${i}" title="${who === "user" ? "Gửi lại yêu cầu này (giữ câu trả lời cũ để chuyển qua lại)" : "Làm lại câu trả lời này (giữ bản cũ để chuyển qua lại)"}"><svg class="i" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg></button>` : ""}
+    ${who === "user" && !busy ? `<button data-medit="${i}" title="Sửa tin nhắn và làm lại (giữ bản cũ)">${I.edit}</button>` : ""}
     <button data-mcopy="${i}" title="Copy"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button></div>`;
 }
 function actHtml(t) {
@@ -2355,6 +2424,7 @@ function renderTask() {
   $("decbar").innerHTML = decHtml(t);
   sendIcon(); if (curMode !== normMode(t.mode) && !$("modeMenu").classList.contains("show")) { curMode = normMode(t.mode); paintMode(); }
   patchThread($("thread"), [...parts, queued, watchHint(t)]);
+  rich($("thread"));
   $("tTitle").onclick = startRename; $("tTitle").onkeydown = (e) => { if (e.key === "Enter") startRename(); }; bindProj();
   $("bMore").onclick = (e) => { e.stopPropagation(); moreMenu($("bMore"), t, live); };
   $("bAct").onclick = () => { actOpen = !actOpen; localStorage.setItem("act", actOpen ? "1" : ""); renderTask(); };
@@ -2382,16 +2452,39 @@ function watchHint(t) {     // kết quả 2 lần vẫn chưa đúng yêu cầu
   return `<div class="whint"><span class="grow">Chưa đúng ý? Bật <b>Giám sát</b> để Maestro tự kiểm và sửa.</span>
     <button class="wbtn" data-watch="1">${WHISTLE}Giám sát</button><button class="ghost icon" data-whx="${t.id}" title="Ẩn gợi ý" aria-label="Ẩn gợi ý">${lu("x")}</button></div>`;
 }
+async function exportChat(id) {      // tải đoạn chat (chat.json + chat.md + file đính kèm) về máy/điện thoại
+  try {
+    const r = await fetch("/api/chat/export?id=" + encodeURIComponent(id), { headers: { "X-AIO": "1" } }); if (!r.ok) throw 0;
+    const cd = r.headers.get("Content-Disposition") || "", name = decodeURIComponent((cd.match(/filename\*=UTF-8''([^;]+)/) || [])[1] || "Maestro-chat.zip");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob()); a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000); toast("Đã xuất " + name);
+  } catch (e) { toast("Không xuất được đoạn chat"); }
+}
+function importChat() {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = ".zip,application/zip";
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return; toast("Đang nhập " + f.name + "…");
+    try {
+      const j = await (await fetch("/api/chat/import", { method: "POST", headers: { "X-AIO": "1" }, body: f })).json();
+      if (j.error) return toast(j.error);
+      view = ""; sel = j.id; sessionStorage.setItem("sel", sel); T = null; lastSnap = ""; files = []; await refresh(); toast("Đã nhập. Gửi tin nhắn để làm tiếp, AI sẽ đọc tóm tắt đoạn chat này.");
+    } catch (e) { toast("Không nhập được file"); }
+  };
+  inp.click();
+}
 function moreMenu(b, t, live) {       // menu "⋯" ở đầu trang task
   const m = $("hMenu"), r = b.getBoundingClientRect();
   if (m.classList.contains("show")) return m.classList.remove("show");
   const its = [[`rename`, lu("pencil"), "Đổi tên"], [`open`, lu("folder"), "Mở thư mục kết quả"]];
+  its.push([`export`, lu("file"), "Xuất chat (.zip)"], [`import`, lu("folder-open"), "Nhập chat (.zip)"]);
   if (t.kind === "code" && t.can_restore && !live) its.push([`restore`, lu("rotate-ccw"), "Khôi phục (trước lượt làm cuối)"]);
   m.innerHTML = its.map(([k, ic, n]) => `<button data-hm="${k}" role="menuitem">${ic}<span>${n}</span></button>`).join("");
   m.style.top = r.bottom + 6 + "px"; m.style.right = Math.max(8, innerWidth - r.right) + "px"; m.classList.add("show");
   m.onclick = async (e) => {
     const k = e.target.closest("[data-hm]")?.dataset.hm; if (!k) return; m.classList.remove("show");
     if (k === "rename") return startRename();
+    if (k === "export") return exportChat(T.id);
+    if (k === "import") return importChat();
     if (k === "restore" && !confirm("Đưa thư mục dự án về như trước lượt làm cuối? Thay đổi của lượt đó sẽ mất.")) return;
     const r2 = await api("/api/task/act", { id: T.id, action: k }); if (r2.error) toast(r2.error); else if (r2.msg) toast(r2.msg); T = null; lastSnap = ""; refresh();
   };
@@ -2427,9 +2520,32 @@ setInterval(() => {   // đồng hồ "Đang làm"
   document.querySelectorAll("[data-timer]").forEach((el) => { el.textContent = clock(T._now - +el.dataset.timer + (Date.now() - fetchedAt) / 1000); });
 }, 1000);
 
+function mEdit(btn, k) {      // sửa tin đã gửi ngay tại chỗ (kiểu ChatGPT/DeepSeek): gửi -> phiên bản mới, bản cũ vẫn giữ để chuyển qua lại
+  const w = btn.closest(".mwrap"), m = T.messages[k]; if (!w || !m || w.querySelector(".medit")) return;
+  mEditing = true;
+  const box = document.createElement("div"); box.className = "medit";
+  box.innerHTML = `<textarea aria-label="Sửa tin nhắn"></textarea><div class="row"><span class="grow"></span><button class="ghost" data-x="1">Hủy</button><button class="pri" data-ok="1">Gửi</button></div>`;
+  const ta = box.querySelector("textarea"); const meta = ((m.text || "").match(/\n*\[Đánh dấu trên [^\n]*/g) || []).join(""); ta.value = (m.text || "").replace(/\n*\[Đánh dấu trên [^\n]*/g, "").trim();
+  w.querySelectorAll(".msg.user,.macts").forEach((x) => (x.style.display = "none")); w.appendChild(box);
+  const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + "px"; };
+  grow(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  const done = () => { mEditing = false; box.remove(); w.querySelectorAll(".msg.user,.macts").forEach((x) => (x.style.display = "")); if (pendingRender) idleRender(); };
+  const send = async () => {
+    const text = (ta.value.trim() + meta).trim(); if (!ta.value.trim()) return ta.focus();
+    if (text === (m.text || "").trim()) return done();
+    box.querySelector("[data-ok]").disabled = true;
+    const r = await api("/api/task/act", { id: T.id, action: "edit", idx: k, text, files: m.files || [] });
+    mEditing = false; if (r.error) { toast(r.error); return done(); }
+    T = null; lastSnap = ""; await refresh(); kick();
+  };
+  ta.addEventListener("input", grow);
+  ta.addEventListener("keydown", (e) => { if (e.key === "Escape") done(); else if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } });
+  box.querySelector("[data-x]").onclick = (e) => { e.stopPropagation(); done(); };
+  box.querySelector("[data-ok]").onclick = (e) => { e.stopPropagation(); send(); };
+}
 /* ---------------- clicks ---------------- */
 document.addEventListener("click", async (e) => {
-  const el = e.target.closest("[data-sel],[data-act],[data-dechide],[data-actx],[data-mcopy],[data-medit],[data-mretry],[data-savet],[data-bacc],[data-brej],[data-untpl],[data-rmf],[data-tab],[data-login],[data-test],[data-w],[data-file],[data-cancel],[data-relogin],[data-code],[data-libtab],[data-art],[data-dec],[data-opset],[data-paste],[data-fb],[data-watch],[data-openact],[data-ofo],[data-fmore],[data-whx],[data-subdir],[data-qopt]");
+  const el = e.target.closest("[data-sel],[data-act],[data-dechide],[data-actx],[data-mcopy],[data-medit],[data-mretry],[data-mver],[data-savet],[data-bacc],[data-brej],[data-untpl],[data-rmf],[data-tab],[data-login],[data-test],[data-w],[data-file],[data-cancel],[data-relogin],[data-code],[data-libtab],[data-art],[data-dec],[data-opset],[data-paste],[data-fb],[data-watch],[data-openact],[data-ofo],[data-fmore],[data-whx],[data-subdir],[data-qopt]");
   if (!el) return;
   const d = el.dataset;
   if (d.libtab) { libTab = d.libtab; return renderLib(); }
@@ -2450,12 +2566,9 @@ document.addEventListener("click", async (e) => {
   }
   else if (d.actx) { actOpen = false; localStorage.setItem("act", ""); renderTask(); }
   else if (d.mcopy) { const m = T.messages[+d.mcopy]; try { await navigator.clipboard.writeText(m.text || ""); toast("Đã copy"); } catch { toast("Không copy được"); } }
-  else if (d.medit) { const m = T.messages[+d.medit]; $("txt").value = m.text || ""; fit($("txt")); $("txt").focus(); sendIcon(); saveDraft(); toast("Sửa rồi bấm gửi"); }
-  else if (d.mretry) {
-    const k = +d.mretry, m = T.messages[k];
-    const text = m.role === "user" ? m.text : "Làm lại câu trả lời trước theo cách tốt hơn (giữ đúng yêu cầu ban đầu).";
-    const r = await api("/api/task/act", { id: T.id, action: "send", text, files: m.role === "user" ? (m.files || []) : [] }); if (r.error) toast(r.error); T = null; lastSnap = ""; await refresh();
-  }
+  else if (d.medit) mEdit(el, +d.medit);
+  else if (d.mretry) { const r = await api("/api/task/act", { id: T.id, action: "regen", idx: +d.mretry }); if (r.error) toast(r.error); T = null; lastSnap = ""; await refresh(); kick(); }
+  else if (d.mver) { const [k, j] = d.mver.split(":"); const r = await api("/api/task/act", { id: T.id, action: "branch", idx: +k, text: j }); if (r.error) toast(r.error); T = null; lastSnap = ""; await refresh(); }
   else if (d.dechide) { localStorage.setItem("dechide:" + T.id, d.dechide); $("decbar").innerHTML = decHtml(T); }
   else if (d.savet) { const n = prompt("Tên template:", T.title); if (n === null) return; const r = await api("/api/template", { action: "save", task: T.id, name: n }); toast(r.error || "Đã lưu template. Gõ / ở Task mới để dùng."); T = null; lastSnap = ""; await refresh(); }
   else if (d.bacc || d.brej) { const r = await api("/api/project", { action: d.bacc ? "accept" : "reject", id: T.project, task: T.id, idx: +(d.bacc || d.brej) }); if (r.error) toast(r.error); T = null; lastSnap = ""; await refresh(); }
@@ -2499,7 +2612,7 @@ if (MOBILE.matches) document.querySelector(".app").classList.add("nosb");
 document.addEventListener("click", (e) => {
   const app = document.querySelector(".app");
   if (!MOBILE.matches || app.classList.contains("nosb") || e.target.closest("#sbShow")) return;
-  const a = e.target.closest("aside");
+  const a = e.target.closest(".app>aside");
   if (!a ? true : (e.target.closest("button, [data-sel]") && !e.target.closest("#sbHide"))) setTimeout(() => sbSet(true), 0);
 });
 /* ---------------- mức dùng (góc dưới thanh bên, kiểu ChatGPT) ---------------- */

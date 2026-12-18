@@ -100,6 +100,7 @@ def task_detail(t):
     if t["status"] == "running" and works:
         works[-1]["now_ts"] = time.time()
     d["messages"] = msgs
+    d["alts"] = {k: {"n": len(a["vers"]), "cur": a["cur"]} for k, a in (t.get("alts") or {}).items()}   # phiên bản của tin đã sửa
     d["output"] = str(out_dir(t)) if CFG.get("output") else ""
     dec = rjson(wdir(t) / "tasks" / "decisions.json", None)
     if not isinstance(dec, list):
@@ -181,6 +182,11 @@ class H(BaseHTTPRequestHandler):
             return self.send(200, f.read_bytes(), mime, {"X-Content-Type-Options": "nosniff"})
         if not self.authed():
             return self.send(403, {"error": "forbidden"})
+        if u.path == "/api/chat/export":                 # tải đoạn chat về dạng .zip (cả trên điện thoại)
+            b, name = export_chat(parse_qs(u.query).get("id", [""])[0])
+            if not b:
+                return self.send(404, {"error": "Không tìm thấy task"})
+            return self.send(200, b, "application/zip", {"Content-Disposition": "attachment; filename*=UTF-8''" + quote(name)})
         if u.path == "/api/state":
             if SCHED["beat"] and time.time() - SCHED["beat"] > 90:     # bộ xếp lịch bị dừng -> chạy lại
                 dlog("scheduler stalled, restarting")
@@ -226,6 +232,10 @@ class H(BaseHTTPRequestHandler):
         n = int(self.headers.get("Content-Length") or 0)
         if u.path == "/api/upload":
             return self.upload(parse_qs(u.query), n)
+        if u.path == "/api/chat/import":
+            if n > 300 << 20:
+                return self.send(413, {"error": "File quá lớn (tối đa 300 MB)"})
+            return self.send(200, import_chat(self.rfile.read(n)))
         try:
             data = json.loads(self.rfile.read(n) or b"{}")
         except Exception:
@@ -338,7 +348,7 @@ class H(BaseHTTPRequestHandler):
             return submit_task(d.get("id", ""), d.get("files", []))
         if path == "/api/task/act":
             return act(d.get("id", ""), d.get("action", ""), d.get("text", ""), d.get("files"), d.get("template", ""),
-                       bool(d.get("urgent")))
+                       bool(d.get("urgent")), d.get("idx"))
         if path == "/api/task/file":
             return open_task_file(d.get("id", ""), d.get("path", ""))
         if path == "/api/task/subdir":

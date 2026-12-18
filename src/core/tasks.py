@@ -168,7 +168,70 @@ def subtasks(t):
     return out
 
 
-def act(tid, action, text="", files=None, template="", urgent=False):
+def _alt_save(t, k):
+    """Cất phần đoạn chat từ tin k trở đi (kèm các nhánh con nằm trong đó) thành 1 phiên bản của tin k."""
+    alts = t.setdefault("alts", {})
+    a = alts.setdefault(str(k), {"vers": [None], "cur": 0})
+    a["vers"][a["cur"]] = {"msgs": t["messages"][k:], "alts": {x: alts.pop(x) for x in list(alts) if int(x) > k}}
+    del t["messages"][k:]
+    return a
+
+
+def _alt_load(t, a, j):
+    k = len(t["messages"])
+    v = a["vers"][j]
+    t["messages"].extend(v["msgs"])
+    t.setdefault("alts", {}).update(v["alts"])
+    a["vers"][j], a["cur"] = None, j
+    return k
+
+
+def branch_act(t, action, k, text="", files=None):
+    """v16.7 (ý từ deepseek chat-demo): sửa tin đã gửi / trả lời lại -> phiên bản mới, giữ bản cũ để chuyển qua lại."""
+    msgs = t.get("messages") or []
+    if t["status"] in ("running", "queued"):
+        return {"error": "Đợi task chạy xong rồi sửa hoặc làm lại"}
+    if action == "regen":                        # làm lại câu trả lời: tìm tin người dùng ngay trước nó
+        k = next((i for i in range(min(k, len(msgs) - 1), -1, -1) if msgs[i]["role"] == "user"), -1)
+    if not (0 <= k < len(msgs)) or msgs[k]["role"] != "user":
+        return {"error": "Không tìm thấy tin nhắn"}
+    old = msgs[k]
+    if action == "branch":
+        a = (t.get("alts") or {}).get(str(k))
+        try:
+            j = int(text)
+        except ValueError:
+            return {"error": "Phiên bản không hợp lệ"}
+        if not a or not (0 <= j < len(a["vers"])) or j == a["cur"]:
+            return {"error": "Không có phiên bản này"}
+        _alt_save(t, k)
+        _alt_load(t, a, j)
+        # Claude vẫn nhớ mọi phiên bản: lượt sau báo rõ phiên bản người dùng đang chọn
+        rep = next((m["text"] for m in t["messages"][k + 1:] if m["role"] == "claude"), "")
+        t["branch_note"] = (f"(Người dùng đã chọn lại phiên bản {j + 1} của tin nhắn: \"{t['messages'][k]['text'][:600]}\""
+                            + (f" - kèm câu trả lời: \"{rep[:1200]}\"" if rep else "")
+                            + ". Coi đây là hướng hiện tại, bỏ qua các phiên bản khác.)")
+        return {"ok": True}
+    text = (text if action == "edit" else old.get("text", "")).strip()
+    files = (old.get("files") or []) if action == "regen" else files
+    if not text and not files:
+        return {"error": "Tin nhắn trống"}
+    a = _alt_save(t, k)
+    a["vers"].append(None)
+    a["cur"] = len(a["vers"]) - 1
+    tmsg(t, "user", text, files=files)
+    note = ("Người dùng sửa lại một tin nhắn đã gửi. Bỏ câu trả lời trước của tin đó (và các lượt sau nó), "
+            "làm lại theo nội dung mới; file đã tạo ở lượt cũ có thể dùng lại nếu vẫn đúng.\n\nNội dung mới:\n" + text
+            if action == "edit" else
+            "Người dùng bấm Làm lại câu trả lời cho tin nhắn dưới đây. Trả lời lại từ đầu theo cách tốt hơn, "
+            "không lặp nguyên câu trả lời trước; file đã tạo có thể dùng lại nếu vẫn đúng.\n\nTin nhắn:\n" + text)
+    t["status"] = "queued"
+    t["next"] = {"kind": "followup", "text": note, "files": files}
+    t.pop("branch_note", None)
+    return {"ok": True}
+
+
+def act(tid, action, text="", files=None, template="", urgent=False, idx=None):
     t = TASKS.get(tid)
     if not t:
         return {"error": "Không tìm thấy task"}
@@ -176,6 +239,18 @@ def act(tid, action, text="", files=None, template="", urgent=False):
     files = [f for f in (files or []) if (tdir(t) / "input" / f).exists()]
     text = (text or "").strip()
     with _tlock:
+        if action in ("edit", "regen", "branch"):
+            try:
+                r = branch_act(t, action, int(idx), text, files)
+            except (TypeError, ValueError):
+                r = {"error": "Không tìm thấy tin nhắn"}
+            if r.get("ok"):
+                tsave(t)
+            return r
+        if action == "send" and t.get("branch_note") and (text or files):
+            text_for_ai = t.pop("branch_note") + "\n\n"
+        else:
+            text_for_ai = ""
         if action == "pause" and s == "running":
             t["_pause"] = True
             kill_tree(PROCS.get(tid))
@@ -199,6 +274,7 @@ def act(tid, action, text="", files=None, template="", urgent=False):
                 if wdir(t).exists():
                     write_claude_md(t)
             tmsg(t, "user", text, files=files)
+            text = text_for_ai + text                  # đã chọn lại phiên bản cũ: báo Claude hướng đang chọn (không hiện trong chat)
             if s == "running":                         # v14: gửi thêm lúc đang làm (mọi chế độ, cả Code) -> Claude nhận NGAY để làm
                 q = t.pop("_queued", None)             # cùng việc đang dở: ngắt lượt Claude, worker vẫn chạy tiếp; Claude nối
                 r = t.get("_redirect") or {}           # phiên cũ, xem phần đã làm rồi làm tiếp kèm yêu cầu mới (không làm lại)
@@ -321,3 +397,74 @@ def submit_task(tid, files):
     if not own:
         threading.Thread(target=gen_title, args=(t,), daemon=True).start()
     return {"ok": True}
+
+
+# v16.7 (ý từ deepseek chat-demo): xuất / nhập lịch sử chat thành file ZIP (chat.json + chat.md đọc được + file đính kèm)
+CHAT_KEYS = ("title", "text", "created", "finished", "mode", "kind", "messages", "alts", "decisions")
+
+
+def export_chat(tid):
+    import io
+    import zipfile
+    t = TASKS.get(tid)
+    if not t:
+        return None, ""
+    d = {"maestro_chat": 1, "app": RELEASE, **{k: t[k] for k in CHAT_KEYS if k in t}}
+    md = [f"# {t.get('title', '')}", f"Tạo: {t.get('created', '')} · Xuất từ Maestro {RELEASE} lúc {now()}", ""]
+    for m in t.get("messages", []):
+        if m.get("role") in ("user", "claude"):
+            md += [f"## {'Bạn' if m['role'] == 'user' else 'AI'} · {m.get('time', '')}", "", m.get("text", ""), ""]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("chat.json", json.dumps(d, ensure_ascii=False, indent=1))
+        z.writestr("chat.md", "\n".join(md))
+        inp = tdir(t) / "input"
+        if inp.is_dir():
+            for f in inp.iterdir():
+                if f.is_file() and f.stat().st_size < 50 << 20:
+                    z.write(f, "input/" + f.name)
+    name = re.sub(r'[\/:*?"<>|\s]+', "_", t.get("title", "chat")).strip("_.")[:50] or "chat"
+    return buf.getvalue(), f"Maestro-{name}-{datetime.datetime.now():%Y%m%d}.zip"
+
+
+def import_chat(data):
+    import io
+    import zipfile
+    try:
+        z = zipfile.ZipFile(io.BytesIO(data))
+        d = json.loads(z.read("chat.json").decode("utf-8"))
+    except Exception:
+        return {"error": "File không phải bản xuất chat của Maestro (.zip có chat.json)"}
+    if not isinstance(d, dict) or not d.get("maestro_chat") or not isinstance(d.get("messages"), list):
+        return {"error": "File không phải bản xuất chat của Maestro"}
+    tid = datetime.datetime.now().strftime("%y%m%d-%H%M%S")
+    while tid in TASKS:
+        tid += "b"
+    t = {k: d[k] for k in CHAT_KEYS if k in d}
+    t["messages"] = [m for m in t["messages"] if isinstance(m, dict) and m.get("role") in ("user", "claude", "work")]
+    for m in t["messages"]:                    # lượt làm việc cũ: chỉ còn là lịch sử
+        if m.get("role") == "work" and m.get("status") == "running":
+            m["status"] = "interrupted"
+        m.pop("dir", None), m.pop("odir", None)
+    if not isinstance(t.get("alts"), dict):
+        t.pop("alts", None)
+    t.update(id=tid, title=(str(t.get("title") or "Chat nhập") + " (nhập)")[:80], text=str(t.get("text") or ""),
+             status="done", created=t.get("created") or now(), created_ts=time.time(), mode=norm_mode(t.get("mode")),
+             w2=True, imported=True, session_started=False)
+    if t.get("kind") == "code":
+        t["pdir"] = ""
+    inp = tdir(t) / "input"
+    inp.mkdir(parents=True, exist_ok=True)
+    for n in z.namelist():
+        if n.startswith("input/") and not n.endswith("/"):
+            name = Path(n).name
+            if name and name not in (".", ".."):
+                (inp / name).write_bytes(z.read(n))
+    with _tlock:
+        TASKS[tid] = t
+        try:                                   # AI chưa từng thấy đoạn chat này: lượt sau mở phiên mới kèm tóm tắt
+            t["handover"] = handover_text(t)
+        except Exception as e:
+            dlog(f"import handover: {e}")
+        tsave(t)
+    return {"ok": True, "id": tid}
