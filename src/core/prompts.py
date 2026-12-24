@@ -274,7 +274,7 @@ Cần người dùng chọn/duyệt mới làm tiếp được: ghi ./question.m
 """
     wdir(t).mkdir(parents=True, exist_ok=True)
     if IS_WIN and wdir(t).name == ".work":
-        subprocess.run(["attrib", "+h", str(wdir(t))], creationflags=NO_WINDOW, capture_output=True)
+        subprocess.run(["attrib", "+h", str(wdir(t))], creationflags=NO_WINDOW, stdin=subprocess.DEVNULL, capture_output=True)
     write_rules(t, pm)
     rules = learn_rules()
     learn_md = (("## Bài học chung của team (đã kiểm chứng)\n" + "\n".join("- " + r for r in rules) + "\n\n") if rules else "")

@@ -34,9 +34,9 @@ def kill_pid_tree(pid):
         return
     try:
         if IS_WIN:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, creationflags=NO_WINDOW)
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, creationflags=NO_WINDOW)
             return
-        kids = subprocess.run(["pgrep", "-P", str(pid)], capture_output=True, text=True, timeout=10).stdout.split()
+        kids = subprocess.run(["pgrep", "-P", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10).stdout.split()
         for k in kids:
             kill_pid_tree(int(k))
         os.kill(pid, 9)
@@ -54,7 +54,7 @@ def pid_alive(pid):
         return False
     try:
         if IS_WIN:      # không dùng os.kill(pid, 0) trên Windows (sẽ dừng luôn tiến trình)
-            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], stdin=subprocess.DEVNULL, capture_output=True,
                                text=True, creationflags=NO_WINDOW, timeout=15)
             return f'"{pid}"' in (r.stdout or "")
         os.kill(pid, 0)
@@ -178,16 +178,16 @@ def kill_orphan(pid):
         return
     if not IS_WIN:
         try:
-            r = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["ps", "-p", str(pid), "-o", "command="], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
             if any(k in (r.stdout or "").lower() for k in ("claude", "codex")):
                 os.kill(pid, 9)
         except Exception:
             pass
         return
-    r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+    r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], stdin=subprocess.DEVNULL, capture_output=True,
                        text=True, creationflags=NO_WINDOW)
     if any(k in (r.stdout or "").lower() for k in ("claude", "codex")):
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True, creationflags=NO_WINDOW)
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, creationflags=NO_WINDOW)
 
 
 PS_OPEN_FOLDER = r"""
@@ -317,7 +317,7 @@ def ensure_libs():
         save_cfg()
         base = [py_console(), "-m", "pip", "install", "--user", "--quiet", "--disable-pip-version-check"]
         for extra in ([], ["--break-system-packages"]) if IS_MAC else ([],):
-            r = subprocess.run(base + extra + miss, capture_output=True, text=True, errors="replace", timeout=600,
+            r = subprocess.run(base + extra + miss, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", timeout=600,
                                creationflags=NO_WINDOW)
             dlog(f"pip install {miss} -> exit {r.returncode}\n{(r.stderr or '')[-1200:]}")
             if r.returncode == 0:

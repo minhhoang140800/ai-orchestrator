@@ -124,12 +124,12 @@ def remote_kill(pid):
         return
     try:
         if IS_WIN:
-            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+            r = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], stdin=subprocess.DEVNULL, capture_output=True,
                                text=True, creationflags=NO_WINDOW)
             if "cloudflared" in (r.stdout or "").lower():
-                subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, creationflags=NO_WINDOW)
+                subprocess.run(["taskkill", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, creationflags=NO_WINDOW)
         else:
-            r = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["ps", "-p", str(pid), "-o", "command="], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
             if "cloudflared" in (r.stdout or ""):
                 os.kill(pid, 9)
     except Exception:
@@ -145,14 +145,14 @@ def remote_orphans():
         if IS_WIN:
             ps = ("Get-CimInstance Win32_Process -Filter \"Name='cloudflared.exe'\" | "
                   "ForEach-Object { \"$($_.ProcessId)|$($_.ExecutablePath)\" }")
-            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+            r = subprocess.run(["powershell", "-NoProfile", "-Command", ps], stdin=subprocess.DEVNULL, capture_output=True, text=True,
                                creationflags=NO_WINDOW, timeout=30)
             for ln in (r.stdout or "").splitlines():
                 pid, _, path = ln.strip().partition("|")
                 if pid.isdigit() and path.strip().lower() == me:
                     out.append(int(pid))
         else:
-            r = subprocess.run(["pgrep", "-f", str(cf_bin())], capture_output=True, text=True, timeout=10)
+            r = subprocess.run(["pgrep", "-f", str(cf_bin())], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
             out = [int(x) for x in (r.stdout or "").split() if x.isdigit()]
     except Exception as e:
         dlog(f"remote_orphans: {e}")
@@ -172,7 +172,7 @@ def _cf_detach(cmd):
     flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
     p = subprocess.run([sys.executable, "-c", "import subprocess,sys,os;print(subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
                         "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt').pid)",
-                        str(flags), *cmd], capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
+                        str(flags), *cmd], stdin=subprocess.DEVNULL, capture_output=True, text=True, creationflags=NO_WINDOW, timeout=30)
     return int((p.stdout or "0").strip() or 0)
 
 

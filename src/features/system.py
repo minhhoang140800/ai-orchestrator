@@ -68,7 +68,7 @@ def set_autostart(on):
 </dict></plist>
 """, encoding="utf-8")
         else:
-            subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/com.maestro.app"], capture_output=True)
+            subprocess.run(["launchctl", "bootout", f"gui/{os.getuid()}/com.maestro.app"], stdin=subprocess.DEVNULL, capture_output=True)
             MAC_AGENT.unlink(missing_ok=True)
         return {"ok": True}
     if IS_WIN:

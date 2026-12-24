@@ -221,7 +221,7 @@ def check_page(url, out, wait_ms=1500, steps=None, only=None):
     prof = tempfile.mkdtemp(prefix="maestro-page-")
     proc = subprocess.Popen([exe, "--headless=new", "--disable-gpu", "--mute-audio", "--no-first-run", "--no-default-browser-check",
                              f"--remote-debugging-port={port}", f"--user-data-dir={prof}", "about:blank"],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
     res = {"url": url, "viewports": []}
     try:
         ws_url = ""

@@ -3,7 +3,7 @@
 # nên KHÔNG import chéo giữa các module. Thứ tự nạp: PARTS trong assemble.py.
 
 def _git(p, *a, timeout=60):
-    r = subprocess.run(["git", "-C", str(p), *a], capture_output=True, text=True, encoding="utf-8", errors="replace",
+    r = subprocess.run(["git", "-C", str(p), *a], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=timeout, creationflags=NO_WINDOW)
     return r.returncode, (r.stdout or "").strip(), (r.stderr or "").strip()
 

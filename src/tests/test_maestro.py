@@ -2453,3 +2453,43 @@ class TestBranchAndChatZip(unittest.TestCase):
         self.assertTrue(r2.get("ok"))
         self.assertTrue((NS["tdir"](NS["TASKS"][r2["id"]]) / "input" / "evil.txt").exists())
         self.assertFalse((NS["tdir"](NS["TASKS"][r2["id"]]).parent / "evil.txt").exists())
+
+
+class V168(unittest.TestCase):
+    """v16.8: sau khi terminal ẩn (đăng nhập Claude) đóng, stdin của app là handle chết -> lệnh con không ghi rõ stdin báo WinError 6."""
+
+    def test_child_streams_all_explicit(self):
+        bad = []
+        for p in assemble.PARTS:
+            for n in ast.walk(ast.parse((SRC / p).read_text(encoding="utf-8"))):
+                if not (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                        and getattr(n.func.value, "id", "") == "subprocess"
+                        and n.func.attr in ("run", "Popen", "call", "check_call", "check_output")):
+                    continue
+                k = {x.arg for x in n.keywords}
+                got = (bool(k & {"stdin", "input"}), bool(k & {"stdout", "capture_output"}) or n.func.attr == "check_output",
+                       bool(k & {"stderr", "capture_output"}))
+                if any(got) and not all(got):      # chuyển hướng 1 luồng thì phải ghi rõ cả 3
+                    bad.append(f"{p}:{n.lineno}")
+        self.assertEqual(bad, [])
+
+    @unittest.skipUnless(os.name == "nt", "chỉ Windows")
+    def test_dead_stdin_handle(self):
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.GetStdHandle.restype = ctypes.c_void_p
+        k.SetStdHandle.argtypes = [ctypes.c_ulong, ctypes.c_void_p]
+        STDIN = 0xFFFFFFF6
+        old = k.GetStdHandle(STDIN)
+        k.SetStdHandle(STDIN, 0x7FFFFFF0)          # handle không tồn tại, như sau khi terminal ẩn đóng
+        try:
+            with self.assertRaises(OSError):
+                subprocess.run(["attrib"], capture_output=True)
+            self.assertTrue(NS["pid_alive"](os.getpid()))
+            r = NS["new_task"]("Viết 1 slogan", mode="balanced")
+            t = NS["TASKS"][r["id"]]
+            t["folder"] = "handle test"
+            self.assertEqual(NS["wdir"](t).name, ".work")
+            NS["write_claude_md"](t)
+        finally:
+            k.SetStdHandle(STDIN, old)

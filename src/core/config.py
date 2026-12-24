@@ -209,7 +209,7 @@ def pick_folder(title="Chọn thư mục nhận kết quả"):
     if IS_MAC:     # tkinter không chạy được ngoài luồng chính trên Mac -> dùng hộp thoại của macOS
         try:
             r = subprocess.run(["osascript", "-e", 'POSIX path of (choose folder with prompt "' + title + '")'],
-                               capture_output=True, text=True, timeout=600)
+                               stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=600)
             return r.stdout.strip().rstrip("/") if r.returncode == 0 else ""
         except Exception:
             return ""
