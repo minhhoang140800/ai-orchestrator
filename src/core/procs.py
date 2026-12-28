@@ -220,8 +220,48 @@ def ctypes_drive_remote(drive):
         return True
 
 
+def folder_handler():
+    """Trình mở thư mục mặc định người dùng tự đặt (RustyFiles, Directory Opus...) -> mẫu lệnh; Explorer/không đặt -> ""."""
+    if not IS_WIN:
+        return ""
+    try:
+        import winreg
+        for cls in ("Folder", "Directory"):
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{cls}\shell") as k:
+                    verb = (winreg.QueryValueEx(k, "")[0] or "").strip() or "open"
+            except OSError:
+                verb = "open"
+            try:
+                with winreg.OpenKey(winreg.HKEY_CURRENT_USER, rf"Software\Classes\{cls}\shell\{verb}\command") as k:
+                    cmd = os.path.expandvars(winreg.QueryValueEx(k, "")[0] or "").strip()
+            except OSError:
+                continue
+            if cmd and "explorer.exe" not in cmd.lower():
+                return cmd
+    except Exception:
+        pass
+    return ""
+
+
+def folder_cmd(tpl, p):
+    """Mẫu lệnh trong registry ("...exe" "%1") -> dòng lệnh mở thư mục p."""
+    out, put = tpl.replace("%*", ""), False
+    for k in ("%1", "%L", "%l", "%V", "%v"):
+        if k in out:
+            out, put = out.replace(k, p), True
+    return out.strip() if put else f'{out.strip()} "{p}"'
+
+
 def open_path(p, select=""):
     p = str(p)
+    if IS_WIN and os.path.isdir(p) and (h := folder_handler()):   # đã đổi trình mở thư mục mặc định -> dùng đúng trình đó
+        try:
+            subprocess.Popen(folder_cmd(h, p.rstrip("\\") if len(p) > 3 else p), stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            return
+        except Exception:
+            pass
     if IS_WIN and os.path.isdir(p):      # thư mục đang mở sẵn -> đưa lên trên cùng; mở mới cũng đưa lên trên cùng
         try:
             subprocess.Popen(["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", PS_OPEN_FOLDER],

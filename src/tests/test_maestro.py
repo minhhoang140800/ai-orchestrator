@@ -2455,6 +2455,42 @@ class TestBranchAndChatZip(unittest.TestCase):
         self.assertFalse((NS["tdir"](NS["TASKS"][r2["id"]]).parent / "evil.txt").exists())
 
 
+class V169(unittest.TestCase):
+    """v16.9: mở thư mục bằng trình mặc định người dùng đặt (RustyFiles...), không ép Explorer."""
+
+    def test_folder_cmd(self):
+        fc = NS["folder_cmd"]
+        exe = r'"C:\Users\A\AppData\Local\rustyfiles\current\rustyfiles.exe"'
+        self.assertEqual(fc(exe + ' "%1"', r"D:\AI Maestro\out"), exe + r' "D:\AI Maestro\out"')
+        self.assertEqual(fc(exe, r"D:\x y"), exe + r' "D:\x y"')
+        self.assertEqual(fc(exe + ' "%V" %*', r"D:\a"), exe + r' "D:\a"')
+
+    def test_open_path_uses_custom_handler(self):
+        from unittest import mock
+        d = tempfile.mkdtemp()
+        calls = []
+        old = NS["folder_handler"], NS["IS_WIN"]
+        NS["IS_WIN"] = True
+        try:
+            with mock.patch("subprocess.Popen", side_effect=lambda *a, **k: calls.append((a, k))):
+                NS["folder_handler"] = lambda: '"C:\\rf\\rustyfiles.exe" "%1"'
+                NS["open_path"](d, select=str(Path(d) / "a.txt"))
+                self.assertEqual(calls[0][0][0], f'"C:\\rf\\rustyfiles.exe" "{d}"')
+                self.assertEqual(calls[0][1]["stdin"], subprocess.DEVNULL)
+                calls.clear()
+                NS["folder_handler"] = lambda: ""                      # không đổi trình mặc định -> Explorer như cũ
+                NS["open_path"](d)
+                self.assertEqual(calls[0][0][0][0], "powershell.exe")
+        finally:
+            NS["folder_handler"], NS["IS_WIN"] = old
+
+    @unittest.skipUnless(os.name == "nt", "chỉ Windows")
+    def test_folder_handler_reads_registry(self):
+        h = NS["folder_handler"]()
+        self.assertIsInstance(h, str)
+        self.assertNotIn("explorer.exe", h.lower())
+
+
 class V168(unittest.TestCase):
     """v16.8: sau khi terminal ẩn (đăng nhập Claude) đóng, stdin của app là handle chết -> lệnh con không ghi rõ stdin báo WinError 6."""
 
