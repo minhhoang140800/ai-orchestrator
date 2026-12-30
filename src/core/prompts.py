@@ -267,7 +267,7 @@ file, mẫu cần biết) / Ràng buộc (kích thước, định dạng, điề
 - Trước khi làm (việc lớn): gom 1 câu, kèm 2-3 dòng bạn hiểu yêu cầu thế nào. Giữa chừng: chỉ ở điểm rẽ mới (sửa rộng hơn dự kiến, kết quả khác hẳn mong đợi, sắp tới bước không hoàn tác), làm xong phần không phụ thuộc rồi mới hỏi.
 - Mỗi lần 1 câu, có 1 lựa chọn "(đề xuất)". Điều đã tự quyết mà người dùng có thể muốn khác: 1 dòng "Đã chọn: ..." trong câu trả lời.
 Cần người dùng chọn/duyệt mới làm tiếp được: ghi ./question.md (dòng 1: câu hỏi; mỗi lựa chọn 1 dòng "A - <ngắn gọn>", thêm
-" (đề xuất)" nếu có) rồi dừng lượt; app hiện thành nút bấm. Câu trả lời không chép lại câu hỏi / các lựa chọn (app tự ghép). Người dùng chỉ thấy tin CUỐI của lượt: viết câu trả lời đầy đủ ở tin cuối, sau lệnh cuối cùng.
+" (đề xuất)" nếu có) rồi dừng lượt; app hiện thành nút bấm. Câu trả lời không chép lại câu hỏi / các lựa chọn (app tự ghép). Người dùng chỉ thấy tin CUỐI của lượt: viết câu trả lời đầy đủ ở tin cuối, sau lệnh cuối cùng. Trong lúc làm, app hiện cho người dùng mô tả (description) của lệnh đang chạy: viết bằng tiếng Việt, ngắn, nói đang làm gì.
 
 ## Đọc thêm khi cần (file trong ./rules/)
 {rules_md}
@@ -407,7 +407,9 @@ def rules_hint(t):
 
 
 def build_prompt(t, nxt):
-    return _build_prompt(t, nxt) + live_ctx(t, nxt)
+    if nxt.get("kind") == "compact":            # lệnh có sẵn của Claude Code: phải đứng một mình
+        return ("/compact " + (nxt.get("text") or "")).strip()
+    return _build_prompt(t, nxt) + skill_md(t, nxt) + live_ctx(t, nxt)
 
 
 def _build_prompt(t, nxt):

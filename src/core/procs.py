@@ -468,12 +468,23 @@ class HiddenTerm:
             pass
 
 
-def run_limited(cmd, cwd, timeout, env=None):
-    p = subprocess.Popen(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+def spawn_detached(child, cwd):
+    """Chạy tách khỏi phiên Claude (qua 1 tiến trình trung gian tự thoát): app cập nhật/khởi động lại
+    hay phiên Claude bị ngắt thì việc vẫn chạy tiếp; tiến trình gọi chỉ chờ kết quả rồi in ra.
+    GIỮ tiến trình trung gian: nếu là con trực tiếp, "taskkill /T" (Tạm dừng/tin gấp) sẽ giết luôn việc đó."""
+    flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
+    spawn = [sys.executable, "-c", "import subprocess,sys,os;subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
+             "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt')",
+             str(flags), *child]
+    subprocess.run(spawn, env=dict(os.environ, AIO_WCHILD="1"), creationflags=NO_WINDOW, cwd=str(cwd))
+
+
+def run_limited(cmd, cwd, timeout, env=None, inp=None):
+    p = subprocess.Popen(cmd, cwd=str(cwd), stdin=subprocess.DEVNULL if inp is None else subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace",
                          creationflags=NO_WINDOW, env=env)
     try:
-        so, se = p.communicate(timeout=timeout)
+        so, se = p.communicate(inp, timeout=timeout)
         return p.returncode, so, se, False
     except subprocess.TimeoutExpired:
         kill_tree(p)

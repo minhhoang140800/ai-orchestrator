@@ -434,15 +434,7 @@ def cmd_worker(argv):
         sys.exit(1)
     wjson(v / "status.json", {**st, "status": "running"})
     if not os.environ.get("AIO_WCHILD"):
-        # chạy worker tách khỏi phiên Claude (qua 1 tiến trình trung gian tự thoát): app cập nhật/khởi động lại
-        # hay phiên Claude bị ngắt thì worker vẫn làm tiếp; tiến trình này chỉ chờ kết quả rồi in ra.
-        # GIỮ tiến trình trung gian: nếu worker là con trực tiếp, "taskkill /T" (Tạm dừng/tin gấp) sẽ giết luôn worker.
-        flags = (0x00000008 | 0x00000200 | 0x08000000) if IS_WIN else 0   # DETACHED | NEW_GROUP | NO_WINDOW
-        child = [sys.executable, str(APP), "worker", *argv, "--vdir", str(v)]
-        spawn = [sys.executable, "-c", "import subprocess,sys,os;subprocess.Popen(sys.argv[2:],creationflags=int(sys.argv[1]),"
-                 "stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=os.name!='nt')",
-                 str(flags), *child]
-        subprocess.run(spawn, env=dict(os.environ, AIO_WCHILD="1"), creationflags=NO_WINDOW, cwd=str(proj))
+        spawn_detached([sys.executable, str(APP), "worker", *argv, "--vdir", str(v)], proj)
         if a.bg:                            # giao nhanh cả lô, chờ 1 lần: wait work/S1 work/S2 ...
             print(json.dumps({**st, "status": "running", "wait": str(out)}, ensure_ascii=False))
             sys.exit(0)
@@ -601,7 +593,8 @@ def with_result(v, st):
     if st.get("status") in (None, "running") or not r.is_file():
         return st
     txt = r.read_text(encoding="utf-8", errors="replace").strip()
-    return {**st, "result": txt[:RESULT_INLINE] + (f"\n…(còn tiếp: {r})" if len(txt) > RESULT_INLINE else "")}
+    n = 20000 if st.get("worker") == "debate" else RESULT_INLINE      # tranh luận: Claude cần đọc đủ 6 phương án + điểm
+    return {**st, "result": txt[:n] + (f"\n…(còn tiếp: {r})" if len(txt) > n else "")}
 
 
 def cmd_wait(argv):

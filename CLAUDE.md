@@ -26,14 +26,14 @@ Backend chia module theo trách nhiệm, chỉ Python stdlib (tuỳ chọn pillo
 tên (không import chéo): khi phát triển `app.py` nạp lần lượt theo `assemble.PARTS`; khi build `assemble()` ghép thành 1 file
 `dist/app.py` (cơ chế tự cập nhật/bộ cài vẫn dựa trên 1 file). Thêm module mới: ghi vào `PARTS` đúng thứ tự (tên dùng ngay lúc nạp
 — hằng số, lớp cha — phải có ở module trước). `tests/` kiểm tra thứ tự + mỗi tên chỉ định nghĩa 1 lần.
-- `app.py` — điểm vào: nạp module, phân lệnh (serve / `worker codex` / `outdir` / `wait` / `check` / `judge`). `assemble.py` — thứ tự ghép.
+- `app.py` — điểm vào: nạp module, phân lệnh (serve / `worker codex` / `outdir` / `wait` / `check` / `judge` / `debate`). `assemble.py` — thứ tự ghép.
 - `core/`: `config` (CFG, đường dẫn, máy), `procs` (tiến trình, debug log), `store` (JSON, task.json), `tasks` (vòng đời task, `act`,
   dọn nháp), `router` (lễ tân hỏi đáp/việc nhỏ/đầy đủ), `prompts` (`write_claude_md`, `CODE_MD`, `build_prompt`), `models`
   (`MODEL_PLAN`, `pick_model`), `usage` (hạn mức, `is_limit`, `usage_block`), `policy` (provider policy), `scheduler` (`sched_tick`, `start_run`, `watch`).
 - `providers/`: `accounts` (đăng nhập, trạng thái, `pick_pm`), `claude`, `codex`.
 - `workers/`: `worker` (`cmd_worker`, `cmd_wait`; worker do Claude chọn, lỗi/hết lượt thì status báo lại — app không tự
   chọn/chuyển worker), `check`, `judge` (Opus 5.5 low `JUDGE_MODEL`, ảnh mẫu `judge_refs`).
-- `features/`: `brain` (dự án, template), `codemode`, `updater` (`fetch_update`, `apply_update`, `boot`), `diagnostics`
+- `features/`: `brain` (dự án, template), `skills` (menu "/": SKILLS gửi kèm hướng dẫn cho AI, `/btw` `/compact` app tự làm), `codemode`, `updater` (`fetch_update`, `apply_update`, `boot`), `diagnostics`
   (Export log, Clear cache), `system` (tự mở khi bật máy), `memory` (bộ nhớ người dùng tự ghi sau mỗi lượt), `remote` (điện thoại).
 - `web/`: `server.py` (class `H`, API, `task_detail`, `serve`), `ui.html` (toàn bộ giao diện, Porcelain 2.0, icon Lucide).
   `fonts/` — Geist + Geist Mono (OFL), nhúng khi build, phục vụ ở /fonts/.

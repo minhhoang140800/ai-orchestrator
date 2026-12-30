@@ -122,10 +122,10 @@ def clip(s, n):
     return s[:cut if cut > 0 else n].rstrip(" ,;:") + " …"
 
 
-def chat_dump(t, ms):
+def chat_dump(t, ms, f=None):
     """Ghi nguyên văn toàn bộ hội thoại cho phiên mới tra cứu (tóm tắt chỉ giữ vài tin gần nhất)."""
     try:
-        f = wdir(t) / "tasks" / "chat_full.md"
+        f = f or wdir(t) / "tasks" / "chat_full.md"
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text("\n\n".join(f"### {'NGƯỜI DÙNG' if m['role'] == 'user' else 'AI'} {m.get('time', '')}\n{m.get('text') or ''}"
                                  for m in ms), encoding="utf-8")
@@ -134,7 +134,7 @@ def chat_dump(t, ms):
         return False
 
 
-def handover_text(t):
+def handover_text(t, dump=None):
     """Tóm tắt task cho phiên mới (app tự tạo, không tốn lần gọi AI): yêu cầu gốc, quyết định đã chốt, trao đổi gần nhất."""
     ms = [m for m in (t.get("messages") or []) if m.get("role") in ("user", "claude") and m.get("kind") != "error"]
     dec = rjson(wdir(t) / "tasks" / "decisions.json", None) or t.get("decisions") or []
@@ -144,8 +144,8 @@ def handover_text(t):
     if dl:
         lines += ["Quyết định / góp ý đã chốt:"] + dl
     lines += [f"Sản phẩm đã làm: trong OUTPUT {out_dir(t)} (và {STORE / 'registry.json'}) — xem file thật khi cần."]
-    if chat_dump(t, ms):
-        lines.append("Toàn bộ hội thoại cũ (nguyên văn): ./tasks/chat_full.md — tra (Grep) khi cần chi tiết không có ở đây.")
+    if chat_dump(t, ms, dump):                  # dump: chỗ ghi riêng (/btw), không đè file phiên chính đang đọc
+        lines.append(f"Toàn bộ hội thoại cũ (nguyên văn): {'./' + dump.name if dump else './tasks/chat_full.md'} — tra (Grep) khi cần chi tiết không có ở đây.")
     lines.append("Trao đổi gần nhất (cũ -> mới):")
     last_ai = max((i for i, m in enumerate(ms) if m["role"] != "user"), default=-1)
     for i, m in enumerate(ms[-8:], len(ms) - len(ms[-8:])):
@@ -310,10 +310,14 @@ def start_run(t):
             args += ["--session-id", t["session"]]
         for f in dict.fromkeys([str(out_dir(t))] + ([t["pdir"]] if code else []) + drives()):
             args += ["--add-dir", f]
-    t.pop("md_changed", None)                   # đã nhắc trong prompt của lượt này
+    if nxt.get("kind") != "compact":
+        t.pop("md_changed", None)               # đã nhắc trong prompt của lượt này
     t.update(status="running", started=now(), _pause=False, _cancel=False, _quit=False, _redirect=None)
     t["wi"] = tmsg(t, "work", "", status="running", started=now(), started_ts=time.time(), steps=[],
                    prefs=prefs_label(pr, cm, ce, bool(t.get("prefs"))) if pm == "claude" else prefs_label({k: v for k, v in pr.items() if k == "gpt"}, cm, ce, bool(t.get("prefs"))))
+    if nxt.get("kind") == "compact":
+        step(t, "Nén ngữ cảnh")
+        cur_say(t, "Đang nén ngữ cảnh")
     threading.Thread(target=usage_turn, args=(t, work(t), "u0"), daemon=True).start()   # đo mức dùng trước lượt (chạy nền)
     tsave(t)
     try:
@@ -349,14 +353,18 @@ def summarize_tool(b):
         sid = re.split(r"[\\/]", m.group(2).rstrip("/\\"))[-1]
         sid = "nhiều việc" if "$" in sid or "%" in sid else sid
         return f"Giao {sid} cho ChatGPT" + (" (sửa file trực tiếp)" if " --edit" in cmd_ else "") + (" (sửa file Google)" if " --drive" in cmd_ else "")
+    m = re.search(r" debate .*?--out\s+\"?([^\s\"]+)", cmd_)
+    if m:
+        return "Tranh luận " + re.split(r"[\\/]", m.group(1).rstrip("/\\"))[-1]
     if " check " in cmd_:
         return "Kiểm tra kết quả"
     label = {"Read": "Đọc", "Write": "Ghi", "Edit": "Sửa", "MultiEdit": "Sửa", "Glob": "Tìm file", "Grep": "Tìm",
              "LS": "Xem thư mục", "WebSearch": "Tìm trên web", "WebFetch": "Đọc web", "Task": "Sub-agent",
-             "Agent": "Sub-agent", "TodoWrite": "Cập nhật kế hoạch", "Bash": "Chạy"}.get(name, name)
+             "Agent": "Sub-agent", "TodoWrite": "Cập nhật kế hoạch", "Bash": "Chạy", "PowerShell": "Chạy",
+             "ToolSearch": "Nạp công cụ"}.get(name, name)
     if name in ("Read", "Write", "Edit", "MultiEdit") and s:
         s = re.split(r"[\\/]", s)[-1]
-    return f"{label}: {s[:110]}" if s and name != "TodoWrite" else label
+    return f"{label}: {s[:110]}" if s and name not in ("TodoWrite", "ToolSearch") else label
 
 
 SCAN_SKIP = {".git", "node_modules", "__pycache__", ".venv", "venv", ".vs", ".idea"}   # file nội bộ của code, không phải kết quả
@@ -569,15 +577,20 @@ def codex_event(t, ev, cx):
         t.pop("handover", None)
         tsave(t)
     elif typ == "item.started" and it.get("type") == "command_execution":
-        step(t, summarize_tool({"name": "Bash", "input": {"command": str(it.get("command") or "")}}))
+        s = summarize_tool({"name": "Bash", "input": {"command": str(it.get("command") or "")}})
+        step(t, s)
+        cur_tool(t, it.get("id"), s)
     elif typ == "item.completed" and it.get("type") == "command_execution":
         tl_mark(t, "(Claude suy nghĩ)")
+        cur_tool(t, it.get("id"))
     elif typ == "item.completed" and it.get("type") == "agent_message" and str(it.get("text") or "").strip():
         cx["last"] = str(it["text"]).strip()
         step(t, cx["last"].split("\n")[0])
+        cur_say(t, cx["last"])
     elif typ == "item.completed" and it.get("type") == "file_change":
         names = [re.split(r"[\\/]", str(c.get("path", "")))[-1] for c in it.get("changes") or [] if isinstance(c, dict)]
         step(t, "Sửa: " + ", ".join(names[:5]) if names else "Sửa file")
+        cur_say(t)
     elif typ == "turn.completed":
         return {"result": cx["last"]}
     elif typ == "turn.failed":
@@ -598,6 +611,7 @@ def watch(t, p, nxt):
     w = work(t)
     since = (w or {}).get("started_ts", time.time())
     pm = t.get("pm") or "claude"
+    cmeta = None                               # /compact: số token trước / sau khi nén
     cx = {"last": "", "err": ""}               # ChatGPT làm quản lý: câu trả lời/lỗi gần nhất
     errbuf = []
     th_err = threading.Thread(target=lambda: errbuf.extend(p.stderr), daemon=True)   # đọc song song: stderr đầy không làm treo
@@ -636,14 +650,22 @@ def watch(t, p, nxt):
                 if b.get("type") == "text" and b.get("text", "").strip():
                     texts.append(b["text"])
                     step(t, b["text"].strip().split("\n")[0])
+                    cur_say(t, b["text"])
                     lo_ = b["text"].lower()
                     if "limit" in lo_ and any(k in lo_ for k in ("approaching", "% of your", "remaining")):
                         note_warn("claude", b["text"])
                 elif b.get("type") == "tool_use":
                     step(t, summarize_tool(b))
+                    cur_tool(t, b.get("id"), summarize_tool(b))
                     note_edit(t, b)                       # file code Claude sửa -> ChatGPT soát sau lượt (Code mode)
         elif typ == "user":                 # kết quả công cụ đã về -> từ đây là Claude suy nghĩ/viết
             tl_mark(t, "(Claude suy nghĩ)")
+            c_ = (ev.get("message") or {}).get("content")
+            for b in c_ if isinstance(c_, list) else []:
+                if isinstance(b, dict) and b.get("type") == "tool_result":
+                    cur_tool(t, b.get("tool_use_id"))
+        elif typ == "system" and ev.get("subtype") == "compact_boundary":
+            cmeta = ev.get("compact_metadata") or {"pre_tokens": 0}
         elif typ == "result":
             result = ev
             if pm != "codex":                 # đã có câu trả lời nhưng lệnh chạy ngầm (vd vòng chờ) giữ tiến trình sống -> task
@@ -681,6 +703,9 @@ def watch(t, p, nxt):
             end_work(t, "interrupted")
             t["status"] = "queued"
             t["next"] = t["_redirect"]
+            t.pop("compact_back", None)
+        elif nxt.get("kind") == "compact":
+            compact_end(t, rc0 == 0 and result and not result.get("is_error"), cmeta, str((result or {}).get("result") or "") + "\n" + err[-1500:])
         elif t.get("_cancel"):
             end_work(t, "cancelled")
             t["status"] = "cancelled"

@@ -101,6 +101,15 @@ def load_tasks():
         if not t.get("w2") and t.get("session_started"):
             t["legacy"] = True
         t["mode"] = norm_mode(t.get("mode"))
+        for m in t.get("messages", []):        # app tắt giữa lúc trả lời /btw
+            if m.get("role") == "btw" and m.get("status") == "running":
+                m.update(status="failed", text="App tắt giữa chừng, hỏi lại giúp tôi.")
+        cb = t.pop("compact_back", None)
+        if cb and t.get("status") in ("running", "queued"):      # app tắt giữa lúc nén: về trạng thái cũ, không chạy lượt thừa
+            kill_orphan(t.get("pid"))
+            end_work(t, "interrupted")
+            t["status"] = cb
+            t.pop("next", None)
         t.pop("installing", None)              # app tắt giữa lúc cài: cho bấm Cài lại
         if t.get("status") == "running":      # app bị tắt khi đang chạy -> tự chạy tiếp
             kill_orphan(t.get("pid"))

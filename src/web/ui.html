@@ -232,7 +232,7 @@ main{background:var(--bg)}
 .mmenu .ck{width:18px;flex:none;margin-top:2px;display:flex;justify-content:center}.mmenu .ck .i{width:18px;height:18px}.pop b{display:block;font-weight:500}.pop small{display:block;color:var(--mute);font-size:12px;margin-top:1px}
 .pmenu{right:0;top:calc(100% + 6px);width:340px}.pmenu .sep{border-top:1px solid var(--line);margin:6px 0}
 .pmenu textarea{min-height:140px;font-size:13px;margin:4px 0 6px}.pmenu .row{padding:2px 4px}
-.tmenu{left:0;bottom:calc(100% + 6px);min-width:320px;max-height:300px;overflow:auto}
+.comp{position:relative}.tmenu{left:0;right:0;bottom:calc(100% + 6px);overflow:auto}.tmenu button{padding:5px 10px}.btw{border-left:2px solid var(--line);padding:2px 0 2px 14px}.btwq{color:var(--mute);font-size:13.5px;margin-bottom:6px;white-space:pre-wrap}.btwq b{color:var(--ink);font-weight:500;margin-right:8px}.cnote{align-self:center;text-align:center;color:var(--mute);font-size:13px}.tmenu .cmd{color:var(--mute);font-weight:400;margin-left:8px}
 .foot{display:block}.ais{display:flex;flex-direction:column;gap:4px;margin-bottom:6px}.foot .fbtns{display:flex}
 .pop .row button{width:auto;border:1px solid var(--line);padding:6px 12px}.pop button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}.pop button.pri:hover{background:#000}
 .pop .row button.ghost{border-color:transparent}
@@ -1555,7 +1555,7 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const ST = { login: "Chờ đăng nhập", queued: "Chờ", running: "Đang làm", waiting: "Cần bạn", paused: "Tạm dừng", done: "Xong", failed: "Lỗi", cancelled: "Đã hủy", completed: "Đạt", rejected: "Chưa đạt", limit: "Hết hạn mức", timeout: "Quá giờ", stopped: "Đã dừng" };
 const AIN = { claude: "Claude", codex: "ChatGPT / Codex" };
-const WN = { codex: "ChatGPT", judge: "Chấm độc lập" };
+const WN = { codex: "ChatGPT", judge: "Chấm độc lập", debate: "Claude và ChatGPT" };
 const PH_NEW = "Giao việc đi, Maestro chịu được";
 const PH_MORE = "Giao thêm việc đi, Maestro chịu được";
 const LU = {"scale": "<path d=\"m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z\" /> <path d=\"M7 21h10\" /> <path d=\"M12 3v18\" /> <path d=\"M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2\" />", "plus": "<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />", "arrow-up": "<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />", "chevron-down": "<path d=\"m6 9 6 6 6-6\" />", "chevron-up": "<path d=\"m18 15-6-6-6 6\" />", "chevron-right": "<path d=\"m9 18 6-6-6-6\" />", "chevron-left": "<path d=\"m15 18-6-6 6-6\" />", "folder": "<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />", "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />", "paperclip": "<path d=\"m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48\" />", "pencil": "<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /> <path d=\"m15 5 4 4\" />", "trash-2": "<path d=\"M3 6h18\" /> <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" /> <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" /> <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" /> <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />", "file": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" />", "file-spreadsheet": "<path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M8 13h2\" /> <path d=\"M14 13h2\" /> <path d=\"M8 17h2\" /> <path d=\"M14 17h2\" />", "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />", "file-code": "<path d=\"M10 12.5 8 15l2 2.5\" /> <path d=\"m14 12.5 2 2.5-2 2.5\" /> <path d=\"M14 2v4a2 2 0 0 0 2 2h4\" /> <path d=\"M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7z\" />", "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />", "pin": "<path d=\"M12 17v5\" /> <path d=\"M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z\" />", "folder-kanban": "<path d=\"M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z\" /> <path d=\"M8 10v4\" /> <path d=\"M12 10v2\" /> <path d=\"M16 10v6\" />", "refresh-cw": "<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />", "layout-template": "<rect width=\"18\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"9\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" /> <rect width=\"5\" height=\"7\" x=\"16\" y=\"14\" rx=\"1\" />", "activity": "<path d=\"M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m9 12 2 2 4-4\" />", "circle-x": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <path d=\"m15 9-6 6\" /> <path d=\"m9 9 6 6\" />", "circle-pause": "<circle cx=\"12\" cy=\"12\" r=\"10\" /> <line x1=\"10\" x2=\"10\" y1=\"15\" y2=\"9\" /> <line x1=\"14\" x2=\"14\" y1=\"15\" y2=\"9\" />", "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />", "brain": "<path d=\"M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z\" /> <path d=\"M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z\" /> <path d=\"M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4\" /> <path d=\"M17.599 6.5a3 3 0 0 0 .399-1.375\" /> <path d=\"M6.003 5.125A3 3 0 0 0 6.401 6.5\" /> <path d=\"M3.477 10.896a4 4 0 0 1 .585-.396\" /> <path d=\"M19.938 10.5a4 4 0 0 1 .585.396\" /> <path d=\"M6 18a4 4 0 0 1-1.967-.516\" /> <path d=\"M19.967 17.484A4 4 0 0 1 18 18\" />", "zap": "<path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\" />", "leaf": "<path d=\"M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z\" /> <path d=\"M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12\" />", "code": "<polyline points=\"16 18 22 12 16 6\" /> <polyline points=\"8 6 2 12 8 18\" />", "x": "<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />", "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" />", "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />", "external-link": "<path d=\"M15 3h6v6\" /> <path d=\"M10 14 21 3\" /> <path d=\"M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6\" />"};   // Lucide (ISC)
@@ -1985,9 +1985,9 @@ function renderSide() {
 
 /* ---------------- composer ---------------- */
 function composer(id, ph) {
-  return `<div class="comp" id="${id}"><div class="atts" id="atts"></div>
+  return `<div class="comp" id="${id}"><div class="pop tmenu" id="tplMenu" role="listbox" aria-label="Skill"></div><div class="atts" id="atts"></div>
     <div class="tw" id="tw"><div class="tbk" id="tbk" aria-hidden="true"></div><textarea id="txt" placeholder="${ph}" aria-label="Tin nhắn"></textarea></div>
-    <div class="bar"><span class="msel"><button class="ghost icon attach" id="bFile" title="Đính kèm file (hoặc dán Ctrl+V / kéo thả)" aria-label="Đính kèm file">${lu("plus")}</button><div class="pop tmenu" id="tplMenu" role="menu"></div></span>
+    <div class="bar"><span class="msel"><button class="ghost icon attach" id="bFile" title="Đính kèm file (hoặc dán Ctrl+V / kéo thả)" aria-label="Đính kèm file">${lu("plus")}</button></span>
       <span style="flex:1"></span><span class="hint" id="cHint"></span>
       <span class="msel"><button class="mbtn" id="modeBtn" type="button" aria-haspopup="true" title="Chế độ làm việc"></button><div class="pop mmenu" id="modeMenu" role="menu"></div></span>
       <button class="pri sq" id="bSend" title="Gửi (Enter · Shift+Enter xuống dòng)" aria-label="Gửi">${I.send}</button></div></div>`;
@@ -2217,26 +2217,54 @@ $("pMenu").onclick = async (e) => {
   else localStorage.setItem("proj", id);
   pEdit = id; repaintProj(); $("pMenu").classList.remove("show");      // chọn xong đóng menu (bấm lại nút Dự án để sửa bộ nhớ)
 };
-document.addEventListener("click", (e) => { if (!e.target.closest("#pMenu")) $("pMenu").classList.remove("show"); if (!e.target.closest("#tplMenu")) $("tplMenu")?.classList.remove("show"); });
+document.addEventListener("click", (e) => { if (!e.target.closest("#pMenu")) $("pMenu").classList.remove("show"); if (!e.target.closest("#tplMenu,#txt")) $("tplMenu")?.classList.remove("show"); });
 function paintTpl() {   // mẫu đang chọn hiện như 1 chip trong ô nhập
   const a = $("atts"); if (!a) return; a.querySelector(".tchip")?.remove();
   const tp = S.templates.find((x) => x.id === curTpl); if (!tp) { curTpl = ""; return; }
   a.insertAdjacentHTML("afterbegin", `<span class="a tchip">${I.tpl}<span>Mẫu: ${esc(tp.name)}</span><button data-untpl="1" aria-label="Bỏ mẫu">×</button></span>`); a.style.display = "flex";
 }
-function bindTpl() {
+function slashAt(v, pos) {      // đang gõ "/..." ở đầu dòng chứa con trỏ -> {from: vị trí dấu /, q: chữ sau nó}
+  const m = /^[ \t]*\/([\p{L}\p{M}\w-]*)$/u.exec(v.slice(v.lastIndexOf("\n", pos - 1) + 1, pos));
+  return m ? { from: pos - m[1].length - 1, q: m[1] } : null;
+}
+const noMark = (s) => s.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
+function bindTpl() {            // gõ / ở đầu dòng: chọn skill (hướng dẫn: features/skills.py) hoặc mẫu quy trình đã lưu
   const ta = $("txt"), m = $("tplMenu"); if (!m) return;
+  let i = 0;
+  const items = () => [...m.querySelectorAll("[role=option]")], isOpen = () => m.classList.contains("show"), hide = () => m.classList.remove("show");
+  const mark = () => items().forEach((b, k) => { b.classList.toggle("on", k === i); b.setAttribute("aria-selected", k === i); if (k === i) b.scrollIntoView({ block: "nearest" }); });
   const show = () => {
-    const q = ta.value.slice(1).toLowerCase(), ls = S.templates.filter((x) => x.name.toLowerCase().includes(q));
-    m.innerHTML = ls.length ? ls.map((x) => `<button data-tpl="${x.id}"><span class="ck">${I.tpl}</span><span style="flex:1"><b>${esc(x.name)}</b><small>${x.steps} bước</small></span><span data-deltpl="${x.id}" title="Xóa mẫu" style="color:var(--mute);padding:0 4px">×</span></button>`).join("")
-      : `<div style="padding:8px 10px;color:var(--mute);font-size:13px">${S.templates.length ? "Không có mẫu khớp" : "Chưa có template"}</div>`;
-    m.classList.add("show");
+    const at = ta.selectionStart === ta.selectionEnd && slashAt(ta.value, ta.selectionStart); if (!at) return hide();
+    const top = !ta.value.slice(0, at.from).trim();       // /btw, /compact chỉ nhận ở đầu tin nhắn
+    const q = noMark(at.q), sk = (S.skills || []).filter((x) => ($("taskComp") || !x.task) && (top || !x.solo)).filter((x) => x.id.startsWith(q) || noMark(x.name).replace(/ /g, "").includes(q)), ls = S.templates.filter((x) => noMark(x.name).includes(q));
+    if (!sk.length && !ls.length) return hide();
+    m.innerHTML = sk.map((x) => `<button role="option" data-skill="${x.id}"><span style="flex:1"><b>${esc(x.name)}<span class="cmd">/${x.id}</span></b><small>${esc(x.desc)}</small></span></button>`).join("")
+      + ls.map((x) => `<button role="option" data-tpl="${x.id}"><span style="flex:1"><b>${esc(x.name)}</b><small>Mẫu đã lưu, ${x.steps} bước</small></span><span data-deltpl="${x.id}" title="Xóa mẫu" style="color:var(--mute);padding:0 4px">×</span></button>`).join("");
+    m.style.maxHeight = Math.max(160, Math.min(440, m.parentElement.getBoundingClientRect().top - 72)) + "px";     // luôn mở phía trên ô nhập, không chui dưới thanh đầu trang
+    m.classList.add("show"); i = 0; mark();
   };
-  ta.addEventListener("input", () => (ta.value.startsWith("/") ? show() : m.classList.remove("show")));
+  const pick = (b) => {
+    const p = ta.selectionStart, at = slashAt(ta.value, p); if (!at) return hide();
+    const put = b.dataset.skill ? "/" + b.dataset.skill + " " : "", rest = ta.value.slice(p);
+    if (b.dataset.tpl) { curTpl = b.dataset.tpl; paintTpl(); ta.placeholder = "Yêu cầu lần này"; }
+    ta.value = ta.value.slice(0, at.from) + put + (put ? rest.replace(/^ /, "") : rest);
+    ta.focus(); ta.setSelectionRange(at.from + put.length, at.from + put.length); hide(); ta.dispatchEvent(new Event("input"));
+  };
+  ta.addEventListener("input", show); ta.addEventListener("click", show); ta.addEventListener("blur", hide);
+  ta.addEventListener("keydown", (e) => {          // capture: menu đang mở thì Enter là chọn, không gửi tin
+    if (!isOpen() || e.isComposing || e.keyCode === 229) return;
+    const n = items().length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { i = (i + (e.key === "ArrowDown" ? 1 : n - 1)) % n; mark(); }
+    else if ((e.key === "Enter" && !e.shiftKey) || e.key === "Tab") pick(items()[i]);
+    else if (e.key === "Escape") hide();
+    else return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  m.onmousedown = (e) => e.preventDefault();       // bấm menu không làm ô nhập mất con trỏ
   m.onclick = async (e) => {
     e.stopPropagation(); const d = e.target.closest("[data-deltpl]");
     if (d) { if (!confirm("Xóa template này?")) return; await api("/api/template", { action: "delete", id: d.dataset.deltpl }); await refresh(); return show(); }
-    const b = e.target.closest("[data-tpl]"); if (!b) return;
-    curTpl = b.dataset.tpl; ta.value = ""; m.classList.remove("show"); paintTpl(); ta.placeholder = "Yêu cầu lần này"; ta.focus();
+    const b = e.target.closest("[role=option]"); if (b) pick(b);
   };
 }
 function freeBar() {        // gói miễn phí: ChatGPT làm quản lý
@@ -2272,9 +2300,18 @@ async function sendNew() {
 const lowFirst = (x) => /^\p{Lu}\p{Ll}/u.test(x || "") ? x[0].toLowerCase() + x.slice(1) : (x || "");     // "Tạo ảnh" -> "tạo ảnh", giữ "UA", "Map1"
 const pmName = (t) => (t && t.pm === "codex") ? "ChatGPT" : "Claude";        // AI quản lý của task
 const subLine = (s, who, live) => `${who}: ${live ? "Đang " + lowFirst(s.title || s.id) : (s.title || s.id)}`;   // "ChatGPT: Đang tạo ảnh x.png"
-const TOOL_STEP = /^(Chạy|Đọc|Ghi|Sửa|Tìm|Xem|Sub-agent|Cập nhật kế hoạch|Giao |Kiểm tra|ToolSearch|mcp__|Web|Đang khởi động)/;
+const TOOL_STEP = /^(Chạy|Đọc|Ghi|Sửa|Tìm|Xem|Sub-agent|Cập nhật kế hoạch|Giao |Tranh luận |Kiểm tra|Nạp công cụ|ToolSearch|mcp__|Web|Đang khởi động)/;
+function liveRows(m, subs) {     // việc AI quản lý ĐANG làm thật: lệnh chưa xong (m.cur) -> câu vừa báo (m.say) -> đang suy nghĩ
+  const ids = subs.filter((s) => s.status === "running").map((s) => s.id);
+  const shown = (s) => { const g = /^(?:Giao|Tranh luận) (nhiều việc|\S+)/.exec(s); return !!g && (g[1] === "nhiều việc" ? ids.length > 0 : ids.includes(g[1])); };   // việc đó đã có dòng riêng
+  const doing = (s) => s.startsWith("Đang ") ? s : TOOL_STEP.test(s) && !/^(mcp__|ToolSearch)/.test(s) ? "Đang " + lowFirst(s) : "Đang dùng " + s;
+  const cur = (m.cur || []).map((x) => x[1]).filter((s) => !shown(s));
+  if (cur.length) return [...cur.slice(0, 3).map(doing), ...(cur.length > 3 ? [`và ${cur.length - 3} việc khác cùng lúc`] : [])];
+  if (m.say) return [m.say];
+  return ids.length || (m.cur || []).length || !(m.steps || []).length ? [] : ["Đang suy nghĩ bước tiếp theo"];
+}
 function workBlock(m, i) {
-  // Trong chat chỉ hiện đầu mục quan trọng: việc đang làm (worker đang chạy, câu Claude báo đang làm gì);
+  // Trong chat chỉ hiện việc đang làm (lệnh Claude đang chạy, worker đang chạy);
   // xong việc nào thì việc đó tự rời đi. Toàn bộ bước chi tiết ở tab Activity.
   const key = T.id + ":" + i, live = m.status === "running";
   const open = live ? !closedW.has(key) : openW.has(key);
@@ -2286,9 +2323,7 @@ function workBlock(m, i) {
   const subs = m.subtasks || [], who = (w, mdl) => String(mdl || "").startsWith("gpt:") ? "ChatGPT" : WN[w] || w || "";
   let rows = [];
   if (live) {
-    const narr = (m.steps || []).filter((s) => !TOOL_STEP.test(s));
-    const cur = narr[narr.length - 1];
-    if (cur) rows.push([`<span class="spin sm"></span>`, pmName(T) + ": " + cur, ""]);
+    liveRows(m, subs).forEach((s) => rows.push([`<span class="spin sm"></span>`, pmName(T) + ": " + s, ""]));
     subs.filter((s) => s.status === "running").forEach((s) => rows.push([`<span class="spin sm"></span>`, subLine(s, who(s.worker, s.model), true), ""]));
     if (!rows.length) rows.push([`<span class="spin sm"></span>`, (m.steps || []).length ? pmName(T) + ": " + m.steps[m.steps.length - 1] : "Đang khởi động…", ""]);
   } else {
@@ -2394,6 +2429,8 @@ function renderTask() {
       return `<div class="mwrap u">${at ? `<div class="uatts">${at}</div>` : ""}${tx ? `<div class="msg user">${linkify(esc(tx))}</div>` : ""}${mActs(m, i, "user")}</div>`;
     }
     if (m.role === "work") return workBlock(m, i);
+    if (m.role === "note") return `<div class="cnote">${esc(m.text)}</div>`;
+    if (m.role === "btw") return `<div class="mwrap c"><div class="btw"><div class="btwq"><b>Hỏi nhanh</b>${linkify(esc(m.q || ""))}</div><div class="claude ${m.status === "failed" ? "error" : ""}"><div class="txt">${m.status === "running" ? `<span class="spin sm"></span> Đang trả lời…` : md(m.text)}</div></div></div></div>`;
     const n = (m.files || []).length;
     const fl = n ? artifact(m, i) : "";
     const sv = i === lastC && t.status === "done" && (t.tpl_suggest || t.tpl_saved)     // chỉ gợi ý khi đã làm từ 2 task cùng loại
@@ -2512,7 +2549,7 @@ async function sendMore() {
     const names = [];
     for (const [i, f] of files.entries()) { busy(true, `${i + 1}/${files.length}`); names.push(await upload(T.id, f)); }
     const r = await api("/api/task/act", { id: T.id, action: "send", text, files: names, template: curTpl, }); if (r.error) throw new Error(r.error);
-    if (T.status === "running") toast("Đã gửi: Claude nhận ngay và làm cùng việc đang dở");
+    if (T.status === "running" && !r.btw) toast("Đã gửi: Claude nhận ngay và làm cùng việc đang dở");
     files = []; curTpl = ""; $("txt").value = ""; $("txt").placeholder = PH_MORE; fit($("txt")); renderAtts(); busy(false); T = null; lastSnap = ""; await refresh(); kick();
   } catch (e) { toast(e.message); busy(false); }
 }
@@ -2797,7 +2834,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) clip
 document.addEventListener("pointerdown", (e) => {
   const tg = e.target instanceof Element ? e.target : null; if (!tg) return;
   const off = (id, keep) => { const m = $(id); if (m && m.classList.contains("show") && !tg.closest(keep)) m.classList.remove("show"); };
-  off("pMenu", "#pMenu,#pBtn"); off("tplMenu", "#tplMenu"); off("hMenu", "#hMenu,#bMore"); off("uMenu", "#uMenu,#btnUse"); off("cMenu", "#cMenu");
+  off("pMenu", "#pMenu,#pBtn"); off("tplMenu", "#tplMenu,#txt"); off("hMenu", "#hMenu,#bMore"); off("uMenu", "#uMenu,#btnUse"); off("cMenu", "#cMenu");
   if ($("modeMenu")?.classList.contains("show") && !tg.closest("#modeMenu,#modeBtn")) { $("modeMenu").classList.remove("show"); $("modeBtn")?.setAttribute("aria-expanded", "false"); }
   if ($("sMenu").classList.contains("show") && !tg.closest("#sMenu,[data-more]")) closeSMenu();
   if ($("ov").classList.contains("show") && tg === $("ov")) closeSettings();          // chạm nền mờ quanh Cài đặt
@@ -2816,7 +2853,7 @@ function nextDelay() {
   const active = S && (S.tasks.some((t) => ["running", "queued", "login"].includes(t.status)) || Object.values(S.ais).some((a) => a.pending));
   if (document.hidden) return 20000;
   if ($("ov").classList.contains("show") || (S && Object.values(S.ais).some((a) => a.pending))) return 2500;
-  if (T && $("taskComp") && T.status === "running") return 2500;      // đang xem task chạy: thấy kết quả gần như ngay
+  if (T && $("taskComp") && (T.status === "running" || T.messages.some((m) => m.role === "btw" && m.status === "running"))) return 2500;      // đang xem task chạy: thấy kết quả gần như ngay
   return active ? 5000 : 10000;
 }
 async function loop() { await refresh(); timer = setTimeout(loop, nextDelay()); }

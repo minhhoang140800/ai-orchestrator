@@ -132,8 +132,29 @@ def step(t, line):
         w["steps"] = w["steps"][-400:]
 
 
+def cur_tool(t, tid, text=None):
+    """Lệnh/công cụ Claude ĐANG chạy (thẻ "Đang làm" hiện đúng việc này): text = bắt đầu, không có text = đã xong."""
+    w = work(t)
+    if w is not None and tid:
+        w["cur"] = [x for x in w.get("cur") or [] if x[0] != tid] + ([[tid, text[:300]]] if text else [])
+        if text:
+            w.pop("say", None)
+
+
+def cur_say(t, text=None):
+    """Câu AI vừa báo, còn đúng tới khi có lệnh mới (không có text = xoá)."""
+    w = work(t)
+    if w is not None:
+        w.pop("say", None)
+        if text and text.strip():
+            w["say"] = text.strip().split("\n")[0][:300]
+
+
 def end_work(t, status):
     w = work(t)
+    if w is not None:
+        w.pop("cur", None)
+        w.pop("say", None)
     if w is not None and w.get("status") == "running":
         w["status"] = status
         w["ended"] = now()
@@ -253,10 +274,24 @@ def act(tid, action, text="", files=None, template="", urgent=False, idx=None):
             if r.get("ok"):
                 tsave(t)
             return r
+        ac, arg = app_cmd(text) if action == "send" else ("", "")
+        if ac:                                         # /btw, /compact: app tự làm, không chen vào lượt đang chạy
+            r = btw_start(t, arg, files) if ac == "btw" else compact_start(t, arg)
+            if r.get("ok"):
+                tsave(t)
+            return r
         if action == "send" and t.get("branch_note") and (text or files):
             text_for_ai = t.pop("branch_note") + "\n\n"
         else:
             text_for_ai = ""
+        if s == "queued" and (t.get("next") or {}).get("kind") == "compact" and (action in ("pause", "cancel") or action == "send" and (text or files)):
+            t.pop("next")                              # chưa kịp nén: bỏ lượt nén, về trạng thái cũ; có tin mới thì làm tin đó
+            s = t["status"] = t.pop("compact_back", None) or "done"
+            if action != "send":
+                tsave(t)
+                return {"ok": True}
+        elif s != "running" and action in ("send", "resume"):
+            t.pop("compact_back", None)                # lượt nén trước không khởi động được: không để dấu lại
         if action == "pause" and s == "running":
             t["_pause"] = True
             kill_tree(PROCS.get(tid))
@@ -276,7 +311,7 @@ def act(tid, action, text="", files=None, template="", urgent=False, idx=None):
             tp = next((x for x in templates() if x["id"] == template), None)
             if tp:                                     # chọn template trong task cũ: áp quy trình mẫu cho lượt này
                 t["template"] = tp
-                text = (f"[Dùng template: {tp['name']}] " + text).strip()
+                text = (f"[Dùng template: {tp['name']}]" + ("\n" if text.startswith("/") else " ") + text).strip()   # skill phải đứng đầu dòng
                 if wdir(t).exists():
                     write_claude_md(t)
             tmsg(t, "user", text, files=files)
@@ -356,6 +391,8 @@ def open_task_file(tid, rel):
 def new_task(text, mode="balanced", project="", template="", kind="", pdir="", judge=None):
     if not text.strip():
         return {"error": "Chưa nhập yêu cầu"}
+    if app_cmd(text)[0]:
+        return {"error": f"/{app_cmd(text)[0]} chỉ dùng trong task đang mở"}
     kind = "code" if norm_mode(mode) == "code" or kind == "code" else ""
     if kind == "code" and pdir:                # thư mục dự án có sẵn (tuỳ chọn); không có -> tự tạo mới khi chạy
         p = Path(pdir).expanduser()

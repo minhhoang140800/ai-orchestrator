@@ -31,6 +31,8 @@ if __name__ == "__main__":
         print(quota_md(fresh=True))
     elif len(sys.argv) > 1 and sys.argv[1] == "judge":
         cmd_judge(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "debate":
+        cmd_debate(sys.argv[2:])
     else:
         if not os.environ.get("AIO_CHILD") and APP.parent == HOME and VERSION != "dev":
             r = boot(sys.argv[1:])

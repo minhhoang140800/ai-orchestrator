@@ -32,6 +32,8 @@ def is_ask(t, nxt):
     if nxt.get("files") or nxt.get("kind") not in ("start", "followup", None):
         return False
     text = nxt.get("text") or (t.get("text", "") if nxt.get("kind") == "start" or not t.get("session_started") else "")
+    if skills_in(text):                 # gọi skill = bảo làm việc
+        return False
     return 0 < len(text) <= 600 and bool(ASK_RE.search(text)) and not DO_RE.search(text)
 
 

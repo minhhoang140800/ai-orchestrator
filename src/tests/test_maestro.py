@@ -20,6 +20,7 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest import mock
 
 SRC = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SRC))
@@ -2375,6 +2376,210 @@ class V165(unittest.TestCase):
         self.assertIn("markSeen(tSeen)", ui)                                # chỉ đánh dấu đã xem sau khi vẽ đoạn chat
 
 
+class Skills(unittest.TestCase):
+    """17.1: gõ / ở đầu dòng để chọn skill; /debate chạy 3 vòng giữa Claude và ChatGPT."""
+
+    def test_find_skills(self):
+        f = NS["skills_in"]
+        self.assertEqual(f("/debate 5 idea"), ["debate"])
+        self.assertEqual(f("Xem file này\n  /review bản này\n/summary\n/review"), ["review", "summary"])
+        for s in ("/debate/raw/x.csv", "/debates", "/btw hỏi", "/compact", "dùng /debate nhé", "/review.md", "/lạ", "", None):
+            self.assertEqual(f(s), [], s)
+
+    def test_prompt_gets_guide_only_when_called(self):
+        t = {"id": "x", "text": "/debate chọn hướng creative", "mode": "balanced"}
+        g = NS["skill_md"]
+        self.assertIn("Skill /debate", g(t, {"kind": "start"}))
+        self.assertIn(" debate --task tasks/D1.md", g(t, {"kind": "start"}))
+        t["session_started"] = True
+        self.assertEqual(g(t, {"kind": "followup", "text": "tiếp đi"}), "")          # lượt sau không gọi lại
+        self.assertIn("Skill /summary", g(t, {"kind": "urgent", "text": "/summary"}))
+        for s in NS["SKILLS"]:
+            self.assertNotIn("{app}", g(t, {"kind": "followup", "text": "/" + s[0]}))
+            self.assertNotIn("\u2014", "".join(s))
+        self.assertFalse(NS["is_ask"](t, {"kind": "followup", "text": "/review tại sao CPI tăng?"}))
+        self.assertTrue(NS["is_ask"](t, {"kind": "followup", "text": "tại sao CPI tăng?"}))
+
+    def test_slash_only_at_line_start(self):
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+        js = ui[ui.index("function slashAt("):ui.index("const noMark")] + """
+const c=[["/",1],["/de",3],["abc\\n/re",7],["abc /re",7],["/debate x",9],["/a/b",4],["/debate",3],["  /h",4],["x\\n",2]];
+console.log(JSON.stringify(c.map(([v,p])=>{const r=slashAt(v,p);return r&&[r.from,r.q]})));"""
+        try:
+            r = subprocess.run(["node", "-e", js], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", timeout=30)
+        except FileNotFoundError:
+            self.skipTest("không có node")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [[0, ""], [0, "de"], [4, "re"], None, None, None, [0, "de"], [2, "h"], None])
+
+    def _task(self, **k):
+        t = NS["TASKS"][NS["new_task"]("Thử lệnh app " + str(time.time()))["id"]]
+        NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        t.update(status="done", pm="claude", session_started=True, session="s1", **k)
+        return t
+
+    def test_app_commands(self):
+        f = NS["app_cmd"]
+        self.assertEqual(f(" /btw còn bao lâu?\nnhỉ"), ("btw", "còn bao lâu?\nnhỉ"))
+        self.assertEqual(f("/compact"), ("compact", ""))
+        for s in ("/btwx", "/compact/a", "xem /btw", "a\n/btw b", ""):
+            self.assertEqual(f(s), ("", ""), s)
+        self.assertIn("error", NS["new_task"]("/btw gì đó"))
+        self.assertEqual([x["id"] for x in NS["skill_list"]()], ["debate", "btw", "review", "summary", "compact"])
+
+    def test_btw_does_not_touch_running_task(self):
+        t = self._task()
+        t["status"] = "running"
+        t["wi"] = NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=["Đọc: a.py"])
+        killed, got = [], []
+        gate = threading.Event()
+
+        def call(t_, m):
+            got.append(m["q"])
+            gate.wait(5)
+            return "Còn 2 việc.", ""
+        with mock.patch.dict(NS, {"btw_call": call, "kill_tree": lambda p: killed.append(p)}):
+            self.assertTrue(NS["act"](t["id"], "send", "/btw còn mấy việc?")["btw"])
+            self.assertIn("error", NS["act"](t["id"], "send", "/btw câu nữa"))         # câu trước chưa xong
+            gate.set()
+            for _ in range(50):
+                if t["messages"][-1]["status"] != "running":
+                    break
+                time.sleep(.05)
+        m = t["messages"][-1]
+        self.assertEqual((got, m["role"], m["text"], m["status"]), (["còn mấy việc?"], "btw", "Còn 2 việc.", "done"))
+        self.assertEqual((killed, t["status"], t.get("_redirect"), t.get("next")), ([], "running", None, None))
+        self.assertEqual(NS["work"](t)["steps"], ["Đọc: a.py"])
+        self.assertNotIn("Còn 2 việc", NS["handover_text"](t))                          # AI của task không thấy câu hỏi bên lề
+        self.assertIn("error", NS["act"](t["id"], "send", "/btw"))
+
+    def _compact(self, t, events, rc=0):
+        nxt = t.pop("next")
+        t["status"] = "running"
+        t["wi"] = NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=[])
+
+        class P:
+            stdout, stderr, returncode, pid = iter([json.dumps(e) + "\n" for e in events]), [], rc, 0
+            poll = staticmethod(lambda: rc)
+            wait = staticmethod(lambda *a, **k: rc)
+        NS["watch"](t, P, nxt)
+
+    def test_compact(self):
+        t = self._task()
+        t["status"] = "waiting"
+        self.assertTrue(NS["act"](t["id"], "send", "/compact giữ số liệu")["compact"])
+        self.assertEqual((t["status"], NS["build_prompt"](t, t["next"])), ("queued", "/compact giữ số liệu"))
+        self._compact(t, [{"type": "system", "subtype": "compact_boundary", "compact_metadata": {"pre_tokens": 42543, "post_tokens": 7812}},
+                          {"type": "result", "subtype": "success", "is_error": False, "result": ""}])
+        self.assertEqual(t["status"], "waiting")                                        # câu hỏi đang chờ vẫn còn
+        self.assertEqual((t["messages"][-1]["role"], t["session"]), ("note", "s1"))
+        self.assertIn("43 nghìn còn 8 nghìn", t["messages"][-1]["text"])
+        self.assertNotIn("next", t)                                                      # kết quả rỗng: không chạy lại lượt
+        t["status"] = "done"
+        NS["act"](t["id"], "send", "/compact")
+        self._compact(t, [{"type": "result", "subtype": "success", "is_error": True, "result": "Not enough messages"}])
+        self.assertEqual(t["status"], "done")
+        self.assertIn("Chưa nén được", t["messages"][-1]["text"])
+        t["status"] = "running"
+        self.assertIn("error", NS["act"](t["id"], "send", "/compact"))
+
+    def test_message_while_compact_waits(self):
+        t = self._task()
+        t["status"] = "waiting"
+        NS["act"](t["id"], "send", "/compact")
+        NS["act"](t["id"], "send", "Chọn phương án B")                                   # chưa kịp nén: làm tin mới, không thành chỉ dẫn nén
+        self.assertEqual((t["status"], t["next"]["kind"], t["next"]["text"]), ("queued", "answer", "Chọn phương án B"))
+        self.assertNotIn("compact_back", t)
+        t["status"] = "done"
+        t.pop("next")
+        NS["act"](t["id"], "send", "/compact")
+        NS["act"](t["id"], "cancel")
+        self.assertEqual((t["status"], t.get("next"), t.get("compact_back")), ("done", None, None))
+        t.update(status="failed", compact_back="waiting")                                # lượt nén không khởi động được
+        NS["act"](t["id"], "send", "Làm tiếp")
+        self.assertNotIn("compact_back", t)
+
+    def test_btw_keeps_main_chat_file_and_plan_limit(self):
+        t = self._task()
+        main = NS["wdir"](t) / "tasks" / "chat_full.md"
+        main.parent.mkdir(parents=True, exist_ok=True)
+        main.write_text("của phiên chính", encoding="utf-8")
+        seen = []
+
+        def run(cmd, cwd, timeout, env=None, inp=None):
+            seen.append((cmd, inp, (Path(cwd) / "chat.md").is_file()))
+            return 0, "ok", "", False
+        base = {"find_bin": lambda n: "claude", "policy_check": lambda a: "", "run_limited": run}
+        with mock.patch.dict(NS, {**base, "usage_block": lambda a, fresh=False: 0}):
+            self.assertEqual(NS["btw_call"](t, {"q": "hỏi gì", "files": []}), ("ok", ""))
+        self.assertTrue(seen[0][2])
+        self.assertNotIn("--resume", seen[0][0])
+        self.assertNotIn("Bash", " ".join(seen[0][0]))                                   # chỉ đọc
+        self.assertEqual(main.read_text(encoding="utf-8"), "của phiên chính")
+        with mock.patch.dict(NS, {**base, "usage_block": lambda a, fresh=False: time.time() + 600}):
+            self.assertIn("gần hết hạn mức", NS["btw_call"](t, {"q": "x"})[1])
+            self.assertIn("gần hết hạn mức", NS["debate_call"]("claude", "x", Path("."), "balanced")[1])
+        self.assertEqual(len(seen), 1)
+
+    def test_compact_chatgpt_manager(self):
+        t = self._task()
+        t["pm"] = "codex"
+        self.assertTrue(NS["act"](t["id"], "send", "/compact")["compact"])
+        self.assertEqual((t["status"], t["session_started"]), ("done", False))
+        self.assertIn("Tóm tắt task", t["handover"])
+
+    def _debate(self, call):
+        v = Path(tempfile.mkdtemp())
+        return v, NS["debate_run"]("Đề bài ABC", v, "balanced", call=call)
+
+    def test_debate_three_rounds(self):
+        seen = []
+
+        def call(ai, prompt, box, mode):
+            seen.append((ai, prompt))
+            if "VÒNG 1" in prompt:
+                return f"bài riêng của {ai}", ""
+            if "VÒNG 2" in prompt:
+                return f"## MỔ XẺ\nchê\n## PHƯƠNG ÁN CHỐT\n### 1 {ai}-a\n### 2 {ai}-b\n### 3 {ai}-c", ""
+            x_mine = prompt.index(ai + "-a") < prompt.index("<<<BỘ Y")          # mỗi bên chấm bài mình 10, bài kia 5
+            return "\n".join(f"**{k}** | ý {k} | NỔI BẬT={n} MỚI={n} CĂN CỨ={n} KHẢ THI={n}\nlý do" for k in ("X1", "X2", "X3", "Y1", "Y2", "Y3")
+                             for n in [10 if (k[0] == "X") == x_mine else 5]), ""
+        v, (res, err) = self._debate(call)
+        self.assertEqual(err, "")
+        self.assertEqual(len(seen), 6)
+        for ai, p in seen:
+            self.assertIn("Đề bài ABC", p)
+            other = "codex" if ai == "claude" else "claude"
+            if "VÒNG 1" in p:
+                self.assertNotIn("bài riêng", p)                                 # vòng 1 không thấy bài nhau
+            if "VÒNG 2" in p:
+                self.assertLess(p.index("bài riêng của " + ai), p.index("bài riêng của " + other))
+            if "VÒNG 3" in p:
+                self.assertNotIn("ChatGPT", p)                                   # giấu tên
+        self.assertEqual(res.count("| 20 | 40 | 60 |"), 6)                       # bên kia chấm 20, tự chấm 40
+        self.assertIn("claude-a", res)
+        self.assertIn("bài riêng của codex", (v / "tranh_luan_day_du.md").read_text(encoding="utf-8"))
+
+    def test_debate_stops_when_one_side_fails(self):
+        n = []
+
+        def call(ai, prompt, box, mode):
+            n.append(ai)
+            return ("", "ChatGPT hết hạn mức") if ai == "codex" else ("ok", "")
+        _, (res, err) = self._debate(call)
+        self.assertEqual((res, err, len(n)), ("", "ChatGPT hết hạn mức", 2))
+
+    def test_debate_missing_scores_not_ranked(self):
+        _, (res, err) = self._debate(lambda ai, p, box, mode: ("X1 | a | NỔI BẬT=9 MỚI=9 CĂN CỨ=9 KHẢ THI=9", ""))
+        self.assertEqual(err, "")
+        self.assertIn("Không đọc đủ điểm", res)
+
+    def test_run_limited_sends_long_prompt(self):
+        s = "đ" * 60000
+        rc, so, _, _ = NS["run_limited"]([sys.executable, "-X", "utf8", "-c", "import sys;print(len(sys.stdin.read()))"], Path.cwd(), 30, inp=s)
+        self.assertEqual((rc, so.strip()), (0, "60000"))
+
+
 if __name__ == "__main__":
     unittest.main()
 
@@ -2668,3 +2873,97 @@ class V170(unittest.TestCase):
             NS["CLI_UPDATING"].clear()
             NS["TASKS"].update(saved)
             NS["CFG"]["cli_upd_at"] = old_upd or 0
+
+
+class V171(unittest.TestCase):
+    """17.1: thẻ "Đang làm" hiện đúng lệnh ĐANG chạy, không giữ câu Claude nói từ mấy bước trước (Hoàng 30/12)."""
+
+    def _js(self, m, subs=()):
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+
+        def pick(a, b):
+            return ui[ui.index(a):ui.index(b, ui.index(a))]
+        js = (pick("const lowFirst", "\n") + "\n" + pick("const TOOL_STEP", "\n") + "\n" + pick("function liveRows(", "function workBlock(") +
+              "\nconst [m,s]=JSON.parse(process.argv[2]); console.log(JSON.stringify(liveRows(m,s)));")
+        f = Path(tempfile.mkdtemp()) / "live.js"
+        f.write_text(js, encoding="utf-8")
+        try:
+            r = subprocess.run(["node", str(f), json.dumps([m, list(subs)])], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               encoding="utf-8", timeout=30)
+        except FileNotFoundError:
+            self.skipTest("không có node")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_card_shows_running_command(self):
+        steps = ["Đúng phiên d799de90. Đọc nội dung trao đổi.", "Chạy: Xuất nội dung", "Ghi: council.py", "Chạy: Chờ tranh luận xong"]
+        self.assertEqual(self._js({"steps": steps, "cur": [["a", steps[-1]]]}), ["Đang chạy: Chờ tranh luận xong"])     # ca trong ảnh Hoàng gửi
+        self.assertEqual(self._js({"steps": steps, "cur": []}), ["Đang suy nghĩ bước tiếp theo"])       # lệnh xong: không giữ câu cũ
+        self.assertEqual(self._js({"steps": steps + ["Đọc xong rồi, giờ sửa."], "cur": [], "say": "Đọc xong rồi, giờ sửa."}),
+                         ["Đọc xong rồi, giờ sửa."])                                                     # câu nói mở đầu giống tên lệnh
+        self.assertEqual(self._js({"steps": ["x"], "cur": [["a", "Skill: pdf"]]}), ["Đang dùng Skill: pdf"])   # công cụ lạ
+        self.assertEqual(self._js({"steps": []}), [])                                                    # -> "Đang khởi động…"
+        many = self._js({"steps": steps, "cur": [[str(i), f"Đọc: f{i}"] for i in range(5)]})
+        self.assertEqual(many, ["Đang đọc: f0", "Đang đọc: f1", "Đang đọc: f2", "và 2 việc khác cùng lúc"])
+
+    def test_card_with_chatgpt_running(self):
+        run, g = [{"id": "S1", "status": "running"}], "Giao S1 cho ChatGPT"
+        self.assertEqual(self._js({"steps": [g], "cur": [["a", g]]}, run), [])                    # đã có dòng "ChatGPT: Đang ..."
+        self.assertEqual(self._js({"steps": [g], "cur": []}, run), [])
+        self.assertEqual(self._js({"steps": [g], "cur": [["a", g], ["b", "Đọc: x.py"]]}, run), ["Đang đọc: x.py"])
+        self.assertEqual(self._js({"steps": [g], "cur": [["a", "Giao S2 cho ChatGPT"]]}, run), ["Đang giao S2 cho ChatGPT"])   # việc khác: vẫn hiện
+        self.assertEqual(self._js({"steps": [g], "cur": [["a", "Giao nhiều việc cho ChatGPT"]]}, run), [])
+        self.assertEqual(self._js({"steps": [g], "cur": [], "say": "Trong lúc chờ, tôi soát test."}, run), ["Trong lúc chờ, tôi soát test."])
+        d = [{"id": "D1", "status": "running"}]
+        self.assertEqual(self._js({"steps": ["x"], "cur": [["a", "Tranh luận D1"]]}, d), [])
+
+    def test_codex_manager_tracks_commands(self):
+        r = NS["new_task"]("Theo dõi lệnh codex " + str(time.time()))
+        t = NS["TASKS"][r["id"]]
+        NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        t["wi"] = NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=[])
+        w, cx = NS["work"](t), {"last": "", "err": ""}
+
+        def ev(typ, **it):
+            NS["codex_event"](t, {"type": typ, "item": it}, cx)
+        ev("item.completed", id="0", type="agent_message", text="Tôi xem code trước.\nchi tiết")
+        self.assertEqual(w["say"], "Tôi xem code trước.")
+        ev("item.started", id="1", type="command_execution", command="git status")
+        self.assertEqual(w["cur"], [["1", "Chạy: git status"]])
+        self.assertNotIn("say", w)
+        ev("item.completed", id="1", type="command_execution", command="git status")
+        self.assertEqual(w["cur"], [])
+
+    def test_watch_tracks_open_tools(self):
+        r = NS["new_task"]("Theo dõi lệnh đang chạy " + str(time.time()))
+        t = NS["TASKS"][r["id"]]
+        NS["wdir"](t).mkdir(parents=True, exist_ok=True)
+        t.update(status="running", pm="claude", session_started=True)
+        t["wi"] = NS["tmsg"](t, "work", "", status="running", started_ts=time.time(), steps=[])
+        seen = []
+
+        def use(i, d):
+            return {"type": "tool_use", "id": i, "name": "Bash", "input": {"description": d, "command": "x"}}
+
+        def done(i):
+            return {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": i, "content": "ok"}]}}
+
+        def out():
+            for ev in ({"type": "assistant", "message": {"content": [{"type": "text", "text": "Đọc nội dung."}, use("1", "Một")]}},
+                       {"type": "assistant", "message": {"content": [use("2", "Hai")]}}, done("1"), done("2"),
+                       {"type": "user", "message": {"content": "chữ thường"}},
+                       {"type": "assistant", "message": {"content": [use("3", "Ba")]}},
+                       {"type": "result", "subtype": "success", "result": "Xong."}):
+                yield json.dumps(ev) + "\n"
+                seen.append([x[1] for x in NS["work"](t).get("cur") or []])
+
+        class P:
+            stdout, stderr, returncode, pid = out(), [], 0, 0
+            poll = staticmethod(lambda: 0)
+            wait = staticmethod(lambda *a, **k: 0)
+        NS["watch"](t, P, {"kind": "followup", "text": ""})
+        self.assertEqual(seen, [["Chạy: Một"], ["Chạy: Một", "Chạy: Hai"], ["Chạy: Hai"], [], [], ["Chạy: Ba"], ["Chạy: Ba"]])
+        w = [m for m in t["messages"] if m["role"] == "work"][-1]
+        self.assertNotIn("say", w)
+        self.assertNotIn("cur", w)                       # lượt xong: không còn lệnh "đang chạy"
+        self.assertEqual(w["status"], "done")
