@@ -2569,6 +2569,31 @@ console.log(JSON.stringify(c.map(([v,p])=>{const r=slashAt(v,p);return r&&[r.fro
         _, (res, err) = self._debate(call)
         self.assertEqual((res, err, len(n)), ("", "ChatGPT hết hạn mức", 2))
 
+    def test_claude_uses_only_allowed_shell(self):
+        f = NS["one_shell"]
+        with mock.patch.dict(NS, {"IS_WIN": True, "find_bin": lambda n: "git.exe"}):
+            self.assertEqual(f(), ["--disallowedTools", "PowerShell"])
+        with mock.patch.dict(NS, {"IS_WIN": True, "find_bin": lambda n: ""}):              # không có Git Bash: PowerShell là công cụ duy nhất
+            self.assertEqual(f(), [])
+        self.assertIn("+ one_shell() +", (SRC / "core" / "scheduler.py").read_text(encoding="utf-8"))
+
+    def test_dead_debate_reported(self):
+        f = NS["debate_dead"]
+        base = {"worker": "debate", "status": "running", "pid": 1, "started_ts": time.time()}
+
+        def run(st, alive):
+            v = Path(tempfile.mkdtemp())
+            NS["wjson"](v / "status.json", st)
+            with mock.patch.dict(NS, {"DEAD_CHECK": 0, "pid_alive": lambda p: alive.pop(0)}):
+                for _ in range(3):
+                    r = f(v, NS["rjson"](v / "status.json"))
+            return r["status"], NS["rjson"](v / "status.json")["status"]
+        self.assertEqual(run(base, [False] * 3), ("failed", "failed"))
+        self.assertEqual(run(base, [False, True, False]), ("running", "running"))          # chậm 1 lần: chưa tính là chết
+        self.assertEqual(run({**base, "worker": "codex"}, []), ("running", "running"))       # worker thường: như cũ
+        self.assertEqual(run({**base, "pid": None}, []), ("running", "running"))             # vừa giao, chưa kịp ghi pid
+        self.assertEqual(run({**base, "pid": None, "started_ts": 1}, []), ("failed", "failed"))
+
     def test_debate_missing_scores_not_ranked(self):
         _, (res, err) = self._debate(lambda ai, p, box, mode: ("X1 | a | NỔI BẬT=9 MỚI=9 CĂN CỨ=9 KHẢ THI=9", ""))
         self.assertEqual(err, "")

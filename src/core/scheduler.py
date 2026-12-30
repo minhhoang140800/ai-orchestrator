@@ -229,6 +229,12 @@ def guard_settings(t):
         return []
 
 
+def one_shell():
+    """Windows có Git Bash: tắt công cụ PowerShell của Claude. Chỉ Bash nằm trong danh sách được phép, nên lần nào Claude chọn PowerShell
+    là lệnh bị chặn (không giao được việc cho ChatGPT, không chạy được test). Tắt đi thay vì cấp thêm quyền."""
+    return ["--disallowedTools", "PowerShell"] if IS_WIN and find_bin("git") else []
+
+
 def start_run(t):
     nx = t.get("next") or {}
     if t.get("session_started") and nx.get("kind") == "followup" and session_stale(t):
@@ -302,7 +308,7 @@ def start_run(t):
         args = [exe, "-p", build_prompt(t, nxt), "--output-format", "stream-json", "--verbose",
                 "--permission-mode", "acceptEdits",
                 "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,WebSearch,WebFetch,Task,Agent,TodoWrite,"
-                                  "ToolSearch,mcp__claude_ai_Google_Drive", "--model", CLAUDE_IDS.get(cm, cm)] + guard_settings(t)
+                                  "ToolSearch,mcp__claude_ai_Google_Drive", "--model", CLAUDE_IDS.get(cm, cm)] + one_shell() + guard_settings(t)
         if t.get("session_started"):
             args += ["--resume", t["session"]]
         else:

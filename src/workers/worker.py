@@ -569,13 +569,36 @@ def cmd_worker(argv):
     sys.exit(0 if st["status"] == "completed" else 1)
 
 
+DEAD_CHECK = 10            # giây giữa 2 lần xem tiến trình tranh luận còn sống không
+_miss = {}
+
+
+def debate_dead(v, st):
+    """Tranh luận ghi "running" nhưng tiến trình đã chết (tắt đột ngột, không khởi động được) -> báo lỗi ngay, không chờ tới hết giờ.
+    Phải mất 3 lần liền mới tính là chết (máy bận: tasklist có thể trả lời chậm)."""
+    if st.get("worker") != "debate" or st.get("status") != "running":
+        return st
+    at, n = _miss.get(str(v), (time.time(), 0))
+    if time.time() - at >= DEAD_CHECK:
+        gone = not pid_alive(st["pid"]) if st.get("pid") else time.time() - (st.get("started_ts") or 0) > 60
+        at, n = time.time(), n + 1 if gone else 0
+    _miss[str(v)] = (at, n)
+    if n < 3:
+        return st
+    st = rjson(Path(v) / "status.json", {}) or st            # vừa xong đúng lúc kiểm: giữ kết quả thật
+    if st.get("status") == "running":
+        st.update(status="failed", error="Tranh luận bị dừng đột ngột, chạy lại lệnh debate")
+        wjson(Path(v) / "status.json", st)
+    return st
+
+
 def wait_status(v, limit=1200):
     """Chờ worker (đang chạy tách rời) xong, in status và trả mã thoát như khi chạy trực tiếp."""
     v = Path(v)
     t0 = time.time()
     st = {}
     while time.time() - t0 < limit:
-        st = rjson(v / "status.json", {}) or {}
+        st = debate_dead(v, rjson(v / "status.json", {}) or {})
         if st.get("status") not in (None, "running"):
             break
         time.sleep(2)
@@ -616,7 +639,7 @@ def cmd_wait(argv):
     run_ = lambda x: x.get("status") in (None, "running")
     t0, out, first = time.time(), {}, None
     while time.time() - t0 < limit:
-        out = {str(p): rjson(p / "status.json", {}) or {} for p in dirs}
+        out = {str(p): debate_dead(p, rjson(p / "status.json", {}) or {}) for p in dirs}
         if first is None:
             first = {k for k, x in out.items() if run_(x)}     # việc đang chạy lúc gọi (--any chờ 1 trong số này xong)
         if not any(run_(x) for x in out.values()) or (any_ and any(not run_(out[k]) for k in first)):
