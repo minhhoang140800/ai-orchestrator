@@ -372,6 +372,23 @@ def ensure_libs():
         LIBS_READY.set()
 
 
+CLI_UPDATING = threading.Event()      # đang cập nhật Claude CLI: chưa mở task mới
+
+
+def claude_cli_update():
+    """Maestro gọi Claude CLI chế độ -p nên CLI không tự cập nhật (máy kẹt ở bản cũ, bí danh "opus" trỏ model cũ).
+    1 lần/ngày lúc không task nào chạy: `claude update` ngầm, không cửa sổ."""
+    try:
+        exe = find_bin("claude")
+        if exe:
+            r = _run_hidden([exe, "update"], 300)
+            dlog(f"claude update -> exit {r.returncode}\n{((r.stdout or '') + (r.stderr or ''))[-600:]}")
+    except Exception as e:
+        dlog(f"claude update: {e}")
+    finally:
+        CLI_UPDATING.clear()
+
+
 def _run_hidden(args, timeout, cwd=None):
     return subprocess.run(args, cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, creationflags=NO_WINDOW)

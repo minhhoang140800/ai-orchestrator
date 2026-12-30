@@ -30,7 +30,7 @@ CODE_EXT = (".py", ".js", ".ts", ".tsx", ".jsx", ".html", ".css", ".json", ".jav
 JUDGE_SKIP = {"TASK.md", "status.json", "worker.log", "result.md", "prompt.md", "last.txt"}   # sổ sách của worker, không chấm
 
 
-JUDGE_MODEL = "claude-opus-5-5"      # giám khảo: Opus 5.5, mức suy nghĩ low (CLI chưa biết tên này -> bí danh "opus")
+JUDGE_MODEL = "claude-opus-5-6"      # giám khảo: Opus 5.6, mức suy nghĩ low (CLI chưa biết tên này -> bí danh "opus")
 JUDGE_EFFORT = "low"
 JUDGE_PX = 768                       # cạnh dài ảnh đưa giám khảo (đủ thấy nhân vật, chữ, bố cục; đọc nhanh hơn nhiều)
 REF_NEED_RE = re.compile(r"mẫu|giống|reference|\bref\b|so với|đồng bộ|nhất quán|cùng phong cách|base", re.I)
@@ -217,7 +217,7 @@ def cmd_judge(argv):
     v.mkdir()
     (v / "TASK.md").write_text(f"Chấm độc lập {len(imgs)} file\n\n{a.brief}", encoding="utf-8")
     code = any(f.suffix.lower() in CODE_EXT for f in imgs)
-    model = a.model or JUDGE_MODEL                    # mọi chế độ: Opus 5.5 mức low
+    model = a.model or JUDGE_MODEL                    # mọi chế độ: Opus 5.6 mức low
     timeout = a.timeout or (600 if code else 300)
     st = {"worker": "judge", "model": model, "out_dir": str(v)}
     wjson(v / "status.json", {**st, "status": "running"})

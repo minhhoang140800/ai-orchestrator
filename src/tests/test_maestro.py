@@ -667,8 +667,8 @@ class V125(unittest.TestCase):
             st, verdict = NS["judge_once"]([img], [ref], crit, "vẽ lại ss4", NS["JUDGE_MODEL"], 60, v)
         finally:
             NS["run_limited"], NS["find_bin"] = old
-        self.assertEqual(NS["JUDGE_MODEL"], "claude-opus-5-5")
-        self.assertEqual(seen["cmd"][seen["cmd"].index("--model") + 1], "claude-opus-5-5")
+        self.assertEqual(NS["JUDGE_MODEL"], "claude-opus-5-6")
+        self.assertEqual(seen["cmd"][seen["cmd"].index("--model") + 1], "claude-opus-5-6")
         self.assertEqual(seen["env"].get("CLAUDE_CODE_EFFORT_LEVEL"), "low")
         prompt = seen["cmd"][seen["cmd"].index("-p") + 1]
         self.assertIn("MẪU ĐÃ DUYỆT", prompt)
@@ -1507,9 +1507,10 @@ class V153(unittest.TestCase):
         self.assertEqual(ac({"claude": "haiku"}, "opus", "medium"), ("haiku", "medium"))
         self.assertEqual(ac({"claude_eff": "down"}, "opus", "medium"), ("opus", "low"))
         gp = NS["gpt_pick"]
-        mods = ["gpt-6.2-sol", "gpt-6-sol", "gpt-6-luna"]
+        mods = ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-luna"]
         self.assertEqual(gp(mods, "medium", "up"), (mods, "high"))
-        self.assertEqual(gp(mods, "medium", "top"), (mods, "xhigh"))
+        self.assertEqual(gp(mods, "medium", "top"), (["gpt-6.3-astra"] + mods, "xhigh"))
+        self.assertEqual(gp([], "medium", "top"), ([], "xhigh"))        # ChatGPT làm quản lý: giữ model tài khoản
         self.assertEqual(gp(mods, "medium", "down"), (mods[1:], "low"))
         self.assertEqual(gp(mods, "medium", "low"), (mods[-1:], "low"))
         self.assertEqual(gp(mods, "medium", ""), (mods, "medium"))
@@ -2529,3 +2530,141 @@ class V168(unittest.TestCase):
             NS["write_claude_md"](t)
         finally:
             k.SetStdHandle(STDIN, old)
+
+
+class V170(unittest.TestCase):
+    """17.0: việc con gắn đúng lượt đã giao (theo giờ giao, không theo giờ xong); việc mới trùng tên việc cũ (R1) vẫn hiện
+    khi đang chạy; "Xong" khi không có giám khảo chấm; model mới (Opus 5.6, GPT-6.3 Astra); tự cập nhật Claude CLI."""
+
+    def _sub(self, t, sid, started, status="completed", judge=None):
+        v = NS["wdir"](t) / "work" / sid / "v1"
+        v.mkdir(parents=True, exist_ok=True)
+        (v / "TASK.md").write_text(f"Việc {sid}\n", encoding="utf-8")
+        st = {"worker": "codex", "model": "gpt-6.2-sol", "status": status, "started_ts": started}
+        if judge:
+            st["judge"] = judge
+        NS["wjson"](v / "status.json", st)
+
+    def _task(self):
+        r = NS["new_task"]("Kiểm tra trạng thái việc con " + str(time.time()))
+        return NS["TASKS"][r["id"]]
+
+    def test_sub_attached_to_turn_that_gave_it(self):
+        t, now = self._task(), time.time()
+        tm = NS["tmsg"]
+        tm(t, "work", "", status="interrupted", started_ts=now - 600)      # lượt bị ngắt lúc worker đang chạy
+        tm(t, "user", "tin mới")
+        tm(t, "work", "", status="running", started_ts=now - 60)
+        t["status"] = "running"
+        self._sub(t, "P1", now - 500)            # giao ở lượt 1, xong (status.json cập nhật) ở lượt 2
+        ws = [m for m in NS["task_detail"](t)["messages"] if m["role"] == "work"]
+        self.assertEqual([s["id"] for s in ws[0]["subtasks"]], ["P1"])
+        self.assertEqual(ws[1]["subtasks"], [])
+
+    def test_reused_id_shows_while_running(self):
+        t, now = self._task(), time.time()
+        tm = NS["tmsg"]
+        tm(t, "work", "", status="done", started_ts=now - 7200,
+           subs=[{"id": "R1", "title": "Việc cũ", "status": "completed", "worker": "codex", "ts": now - 7000}])
+        tm(t, "work", "", status="running", started_ts=now - 60)
+        t["status"] = "running"
+        self._sub(t, "R1", now - 30, status="running")
+        ws = [m for m in NS["task_detail"](t)["messages"] if m["role"] == "work"]
+        self.assertEqual([s["title"] for s in ws[0]["subtasks"]], ["Việc cũ"])
+        self.assertEqual([(s["id"], s["status"]) for s in ws[1]["subtasks"]], [("R1", "running")])
+        self.assertEqual(ws[1]["phase"], "ChatGPT: 0/1 việc xong · 1 đang chạy")
+
+    def test_running_sub_of_interrupted_turn_not_marked_stopped(self):
+        t, now = self._task(), time.time()
+        NS["tmsg"](t, "work", "", status="interrupted", started_ts=now - 600)
+        NS["tmsg"](t, "work", "", status="running", started_ts=now - 60)
+        t["status"] = "running"
+        self._sub(t, "S1", now - 500, status="running")
+        ws = [m for m in NS["task_detail"](t)["messages"] if m["role"] == "work"]
+        self.assertEqual(ws[0]["subtasks"][0]["status"], "running")      # worker vẫn làm tiếp sau khi lượt bị ngắt
+        t["status"] = "done"
+        ws = [m for m in NS["task_detail"](t)["messages"] if m["role"] == "work"]
+        self.assertEqual(ws[0]["subtasks"][0]["status"], "stopped")
+
+    def test_finish_clean_keeps_reused_ids_per_turn(self):
+        t, now = self._task(), time.time()
+        NS["tmsg"](t, "work", "", status="done", started_ts=now - 7200,
+                   subs=[{"id": "R1", "status": "completed", "ts": now - 7000}])
+        NS["tmsg"](t, "work", "", status="done", started_ts=now - 60)
+        self._sub(t, "R1", now - 30)
+        t["status"] = "done"
+        NS["finish_clean"](t)
+        ws = [m for m in t["messages"] if m["role"] == "work"]
+        self.assertEqual(len(ws[0]["subs"]), 1)
+        self.assertEqual([s["id"] for s in ws[1]["subs"]], ["R1"])
+
+    def test_judged_flag_and_label(self):
+        t, now = self._task(), time.time()
+        NS["tmsg"](t, "work", "", status="running", started_ts=now - 60)
+        self._sub(t, "A1", now - 50)
+        self._sub(t, "A2", now - 40, judge={"overall": "pass"})
+        subs = {s["id"]: s for s in NS["subtasks"](t)}
+        self.assertFalse(subs["A1"]["judged"])
+        self.assertTrue(subs["A2"]["judged"])
+        ui = (SRC / "web" / "ui.html").read_text(encoding="utf-8")
+        self.assertIn('x.status === "completed" && !x.judged && x.worker !== "judge" ? "Xong"', ui)
+
+    def test_worker_records_start_time(self):
+        src = (SRC / "workers" / "worker.py").read_text(encoding="utf-8")
+        self.assertIn('"started_ts": time.time()', src)
+
+    def test_new_models(self):
+        self.assertEqual(NS["CLAUDE_IDS"]["opus"], "claude-opus-5-6")
+        self.assertEqual(NS["CLAUDE_IDS"].get("haiku", "haiku"), "haiku")
+        self.assertNotIn("gpt-6-sol", NS["CODEX_MODELS"])
+        pm = NS["pick_model"]
+        self.assertEqual(pm("codex", "balanced")[0][0], "gpt-6.2-sol")
+        self.assertEqual(pm("codex", "pro")[0][0], "gpt-6.3-astra")
+        m, eff = pm("codex", "balanced", hard=True)
+        self.assertEqual((m[0], eff), ("gpt-6.3-astra", "high"))
+        self.assertIn("gpt-6.2-sol", m)                                     # Astra không dùng được -> về Sol
+        self.assertEqual(pm("claude", "code", hard=True), ("opus", "xhigh"))
+        src = (SRC / "core" / "scheduler.py").read_text(encoding="utf-8")
+        self.assertIn('"--model", CLAUDE_IDS.get(cm, cm)', src)
+
+    def test_claude_cli_update(self):
+        calls = []
+        old = (NS["find_bin"], NS["_run_hidden"])
+        NS["find_bin"] = lambda n: "claude.exe"
+        NS["_run_hidden"] = lambda args, timeout, cwd=None: calls.append(args) or subprocess.CompletedProcess(args, 0, "ok", "")
+        try:
+            NS["CLI_UPDATING"].set()
+            NS["claude_cli_update"]()
+        finally:
+            NS["find_bin"], NS["_run_hidden"] = old
+        self.assertEqual(calls, [["claude.exe", "update"]])
+        self.assertFalse(NS["CLI_UPDATING"].is_set())
+
+    def test_sched_tick_updates_cli_when_idle(self):
+        started = []
+        old_t, old_upd = NS["threading"].Thread, NS["CFG"].get("cli_upd_at")
+        saved = dict(NS["TASKS"])
+
+        class FakeThread:
+            def __init__(s, target=None, **k):
+                s.target = target
+
+            def start(s):
+                started.append(s.target)
+        try:
+            NS["TASKS"].clear()
+            NS["CFG"]["cli_upd_at"] = 0
+            NS["threading"].Thread = FakeThread
+            NS["sched_tick"]()
+            self.assertEqual([f.__name__ for f in started], ["claude_cli_update"])
+            self.assertTrue(NS["CLI_UPDATING"].is_set())
+            NS["sched_tick"]()                                              # đang cập nhật: không làm gì thêm
+            self.assertEqual(len(started), 1)
+            NS["CLI_UPDATING"].clear()
+            NS["sched_tick"]()                                              # trong 24 giờ: không cập nhật lại
+            self.assertEqual(len(started), 1)
+        finally:
+            NS["threading"].Thread = old_t
+            NS["CLI_UPDATING"].clear()
+            NS["TASKS"].update(saved)
+            NS["CFG"]["cli_upd_at"] = old_upd or 0

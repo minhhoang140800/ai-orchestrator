@@ -424,7 +424,8 @@ def cmd_worker(argv):
             skip = True
         elif x != "--bg":
             keep.append(x)
-    st = {"worker": a.worker, "model": a.model, "out_dir": str(v), "args": keep}
+    st = {"worker": a.worker, "model": a.model, "out_dir": str(v), "args": keep,
+          "started_ts": time.time()}                # giờ giao việc: app gắn việc vào đúng lượt đã giao (không theo giờ xong)
     broad = "" if os.environ.get("AIO_WCHILD") or not task.exists() else too_broad(task.read_text(encoding="utf-8", errors="replace"))
     if broad:                                       # trả lại ngay (vài giây) thay vì để worker tra 8-10 phút
         st.update(status="failed", error=broad)

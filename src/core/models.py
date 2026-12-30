@@ -4,7 +4,10 @@
 
 EFFORTS = ["low", "medium", "high", "xhigh"]
 # ChatGPT: thử lần lượt (gói Plus có GPT-6.2; gói Free chỉ có dòng Luna) -> cuối cùng là model mặc định của tài khoản
-CODEX_MODELS = ["gpt-6.2-sol", "gpt-6-sol", "gpt-6-luna"]
+CODEX_MODELS = ["gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-luna"]
+CODEX_TOP = "gpt-6.3-astra"      # mạnh nhất (12/2026): việc khó (--hard), chế độ Pro, "GPT cao nhất"; không dùng được -> về Sol
+# Claude: tên đầy đủ để lên bản mới ngay cả khi CLI trên máy chưa cập nhật (bí danh "opus" của CLI cũ vẫn trỏ 5.5)
+CLAUDE_IDS = {"opus": "claude-opus-5-6", "sonnet": "claude-sonnet-5-6"}
 MODEL_PLAN = {   # (model, mức suy nghĩ) theo chế độ
     "claude": {"pro": ("opus", "high"), "balanced": ("opus", "medium"), "turbo": ("opus", "medium"), "eco": ("opus", "low"),
                "code": ("opus", "medium")},       # Code mode: Opus mới nhất (bí danh "opus" tự theo bản mới), mức medium
@@ -47,10 +50,12 @@ def pick_model(ai, mode, hard=False):
     mode = norm_mode(mode)
     m, eff = MODEL_PLAN[ai][mode]
     if hard:
-        eff = "xhigh"
+        eff = "high" if ai == "codex" else "xhigh"     # GPT-6.3 Astra mức high đã hơn 6.2 mức cao nhất, đỡ hạn mức
     elif pressure(ai) and eff != "low":
         eff = EFFORTS[max(0, EFFORTS.index(eff) - 1)]
     if ai == "codex":
+        if hard or mode == "pro":
+            m = [CODEX_TOP] + list(m)
         m = [x for x in m if x not in bad_models("codex")]
     return m, eff
 

@@ -78,7 +78,8 @@ def task_detail(t):
     works = [m for m in msgs if m["role"] == "work"]
     for m in works:
         m["subtasks"] = list(m.pop("subs", None) or [])
-    for s in [x for x in subs if not any(x["id"] == y["id"] for m in works for y in m["subtasks"])]:   # gắn sub-task vào lượt làm việc chứa thời điểm của nó
+    saved = {sub_key(y) for m in works for y in m["subtasks"]}
+    for s in [x for x in subs if sub_key(x) not in saved]:   # gắn sub-task vào lượt đã giao nó (theo giờ giao; trùng tên việc cũ vẫn hiện)
         for m in reversed(works):
             if s["ts"] >= m.get("started_ts", 0) - 1:
                 m["subtasks"].append(s)
@@ -93,7 +94,7 @@ def task_detail(t):
             cur["stages"] = [f.read_text("utf-8", "replace")[:6000] for f in sorted(sd.glob("*.md"),
                              key=lambda f: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", f.stem)])][:20]
     for m in works:
-        if m.get("status") != "running":
+        if m.get("status") != "running" and t["status"] != "running":   # task còn chạy: worker giao ở lượt bị ngắt vẫn làm tiếp
             for s in m["subtasks"]:
                 if s["status"] == "running":
                     s["status"] = "stopped"

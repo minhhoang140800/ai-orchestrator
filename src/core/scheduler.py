@@ -302,7 +302,7 @@ def start_run(t):
         args = [exe, "-p", build_prompt(t, nxt), "--output-format", "stream-json", "--verbose",
                 "--permission-mode", "acceptEdits",
                 "--allowedTools", "Bash,Read,Write,Edit,MultiEdit,Glob,Grep,LS,WebSearch,WebFetch,Task,Agent,TodoWrite,"
-                                  "ToolSearch,mcp__claude_ai_Google_Drive", "--model", cm] + guard_settings(t)
+                                  "ToolSearch,mcp__claude_ai_Google_Drive", "--model", CLAUDE_IDS.get(cm, cm)] + guard_settings(t)
         if t.get("session_started"):
             args += ["--resume", t["session"]]
         else:
@@ -862,8 +862,16 @@ def sched_tick():
             "".join(traceback.format_stack(f)) for f in sys._current_frames().values())[-6000:])
         return
     try:
+        if CLI_UPDATING.is_set():                # đang cập nhật Claude CLI (vài chục giây): task mới chờ xong rồi chạy
+            return
         running = sum(1 for t in TASKS.values() if t["status"] == "running")
         queued = sorted((t for t in TASKS.values() if t["status"] == "queued"), key=lambda x: x["created"])
+        if not running and not queued and time.time() - float(CFG.get("cli_upd_at") or 0) > 86400:
+            CFG["cli_upd_at"] = int(time.time())
+            save_cfg()
+            CLI_UPDATING.set()
+            threading.Thread(target=claude_cli_update, daemon=True).start()
+            return
         lm = limits()
         for t in queued:
             if running >= MAX_RUNNING:

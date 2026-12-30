@@ -12,7 +12,7 @@ def finish_clean(t, wi=None):
             for m in reversed(works):
                 if s_["ts"] >= m.get("started_ts", 0) - 1:
                     m.setdefault("subs", [])
-                    if not any(x.get("id") == s_["id"] for x in m["subs"]):
+                    if not any(sub_key(x) == sub_key(s_) for x in m["subs"]):
                         m["subs"].append({**s_, "status": s_["status"] if s_["status"] != "running" else "stopped"})
                     break
         dec = rjson(wdir(t) / "tasks" / "decisions.json", None)
@@ -163,9 +163,15 @@ def subtasks(t):
         out.append({"id": d.name, "title": title, "attempt": len(vs), "worker": st.get("worker") or "",
                     "model": st.get("model") or "", "status": st.get("status") or "running",
                     "seconds": st.get("seconds"), "error": (st.get("error") or "")[:200],
-                    "via": st.get("via") or "",
-                    "ts": (v / "status.json").stat().st_mtime if (v / "status.json").exists() else v.stat().st_mtime})
+                    "via": st.get("via") or "", "judged": bool(st.get("judge")),
+                    # giờ giao việc (bản cũ chưa ghi -> giờ cập nhật status.json như trước)
+                    "ts": st.get("started_ts") or ((v / "status.json").stat().st_mtime if (v / "status.json").exists() else v.stat().st_mtime)})
     return out
+
+
+def sub_key(s):
+    """1 lần giao việc = tên + giờ giao: Claude hay đặt lại tên cũ (R1, S1) cho việc mới ở lượt sau."""
+    return (s.get("id"), round(float(s.get("ts") or 0)))
 
 
 def _alt_save(t, k):

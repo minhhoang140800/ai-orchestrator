@@ -109,6 +109,7 @@ def gpt_pick(mods, eff, pick):
     """Model + mức suy nghĩ ChatGPT theo yêu cầu (AIO_GPT_PICK): danh sách model xếp mạnh -> nhẹ."""
     mods = list(mods)
     if pick == "top":
+        mods = [CODEX_TOP] + [x for x in mods if x != CODEX_TOP] if mods else mods   # [] = ChatGPT làm quản lý: model của tài khoản
         eff = "xhigh"
     elif pick == "up":
         eff = _step(EFFORTS, eff, 1)
