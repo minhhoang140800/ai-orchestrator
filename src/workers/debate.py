@@ -9,6 +9,7 @@ DEBATE_AIS = {"claude": "Claude", "codex": "ChatGPT"}
 DEBATE_FINAL = "## PHƯƠNG ÁN CHỐT"
 DEBATE_CRIT = ("NỔI BẬT", "MỚI", "CĂN CỨ", "KHẢ THI")
 DEBATE_BRIEF_MAX = 30000
+DEBATE_WORDS = 900          # đo trên đề thật: thời gian chủ yếu là lúc VIẾT bài; giới hạn chữ giảm vòng 1 của Claude từ 142 còn 62 giây (cùng mức nghĩ)
 
 DEBATE_BASE = """Bạn là một trong hai thành viên NGANG HÀNG của nhóm (không ai là sếp), cùng giải quyết đề bài dưới đây.
 Trả lời bằng ngôn ngữ của đề bài. Chỉ dùng thông tin trong đề bài và hiểu biết của bạn; không đọc file, không chạy lệnh, không bịa số liệu.
@@ -19,11 +20,12 @@ Nói rõ đâu là số liệu, đâu là suy đoán. Chỉ xuất nội dung đ
 === HẾT ĐỀ BÀI ===
 
 """
+DEBATE_CAP = f"\n\nGIỚI HẠN ĐỘ DÀI: cả bài tối đa {DEBATE_WORDS} từ. Nói thẳng ý, không nhắc lại đề bài; vẫn phải đủ mọi mục và chi tiết cần để làm."
 DEBATE_R1 = """VÒNG 1 - LÀM RIÊNG (người kia cũng đang làm, chưa ai thấy bài của ai).
 1. HƯỚNG ĐI: tối đa 3 câu, theo bạn nên đi về đâu và vì sao.
 2. Các phương án: đúng số lượng đề bài yêu cầu, tối đa 6; đề bài không nói thì 5. Mỗi phương án: tên, mô tả đủ cụ thể để làm được ngay,
    vì sao hiệu quả, dựa trên số liệu nào hay chỉ là suy đoán.
-Ít nhất 1/3 số phương án phải đi hướng khác hẳn những gì đề bài đã có. Tránh ý ai cũng nghĩ ra ngay và biến thể nhẹ của cái cũ."""
+Ít nhất 1/3 số phương án phải đi hướng khác hẳn những gì đề bài đã có. Tránh ý ai cũng nghĩ ra ngay và biến thể nhẹ của cái cũ.""" + DEBATE_CAP
 DEBATE_R2 = """VÒNG 2 - PHẢN BIỆN CHÉO.
 Bài vòng 1 của bạn:
 <<<
@@ -42,7 +44,7 @@ Phương án nào của bạn yếu nhất, bỏ hẳn phương án nào.
 Đổi gì sau khi đọc bài kia; không đổi thì nói rõ vì sao. Không đồng ý cho xong.
 {final}
 Đúng 3 phương án tốt nhất sau tranh luận, đánh số ### 1, ### 2, ### 3, viết lại đầy đủ và mạnh hơn. Được lấy hoặc lai ý của người kia
-(ghi "Nguồn: ..." theo tên phương án, không ghi tên AI)."""
+(ghi "Nguồn: ..." theo tên phương án, không ghi tên AI).""" + DEBATE_CAP
 DEBATE_R3 = """VÒNG 3 - CHẤM GIẤU TÊN.
 Hai bộ phương án chốt, đã giấu tên tác giả:
 <<<BỘ X
@@ -81,7 +83,7 @@ def debate_call(ai, prompt, box, mode, timeout=900):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CODE_", "CLAUDECODE", "AIO_"))}
     last = box / f"last_{ai}.txt"
     if ai == "claude":
-        env["CLAUDE_CODE_EFFORT_LEVEL"] = "high"         # ngang mức với bên ChatGPT
+        env["CLAUDE_CODE_EFFORT_LEVEL"] = "medium"       # đo trên đề thật: vòng 1 còn 142 giây thay vì 192, vẫn đủ ý
         cmds = [[exe, "-p", "--tools", "", "--output-format", "text", "--model", m] for m in (CLAUDE_IDS["opus"], "opus")]
     else:
         mods, eff = pick_model("codex", mode, True)             # việc cần nghĩ: model mạnh nhất, không được thì về Sol

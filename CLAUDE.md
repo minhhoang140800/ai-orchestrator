@@ -26,7 +26,7 @@ Backend chia module theo trách nhiệm, chỉ Python stdlib (tuỳ chọn pillo
 tên (không import chéo): khi phát triển `app.py` nạp lần lượt theo `assemble.PARTS`; khi build `assemble()` ghép thành 1 file
 `dist/app.py` (cơ chế tự cập nhật/bộ cài vẫn dựa trên 1 file). Thêm module mới: ghi vào `PARTS` đúng thứ tự (tên dùng ngay lúc nạp
 — hằng số, lớp cha — phải có ở module trước). `tests/` kiểm tra thứ tự + mỗi tên chỉ định nghĩa 1 lần.
-- `app.py` — điểm vào: nạp module, phân lệnh (serve / `worker codex` / `outdir` / `wait` / `check` / `judge` / `debate`). `assemble.py` — thứ tự ghép.
+- `app.py` — điểm vào: nạp module, phân lệnh (serve / `worker codex` / `outdir` / `wait` / `check` / `judge` / `debate` / `sheet`). `assemble.py` — thứ tự ghép.
 - `core/`: `config` (CFG, đường dẫn, máy), `procs` (tiến trình, debug log), `store` (JSON, task.json), `tasks` (vòng đời task, `act`,
   dọn nháp), `router` (lễ tân hỏi đáp/việc nhỏ/đầy đủ), `prompts` (`write_claude_md`, `CODE_MD`, `build_prompt`), `models`
   (`MODEL_PLAN`, `pick_model`), `usage` (hạn mức, `is_limit`, `usage_block`), `policy` (provider policy), `scheduler` (`sched_tick`, `start_run`, `watch`).

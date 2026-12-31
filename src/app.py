@@ -33,6 +33,8 @@ if __name__ == "__main__":
         cmd_judge(sys.argv[2:])
     elif len(sys.argv) > 1 and sys.argv[1] == "debate":
         cmd_debate(sys.argv[2:])
+    elif len(sys.argv) > 1 and sys.argv[1] == "sheet":
+        cmd_sheet(sys.argv[2:])
     else:
         if not os.environ.get("AIO_CHILD") and APP.parent == HOME and VERSION != "dev":
             r = boot(sys.argv[1:])

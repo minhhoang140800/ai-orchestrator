@@ -69,13 +69,19 @@ def md_markup(pm):
 
 def md_drive(pm):
     if pm == "codex":
-        return """# Google Drive / Sheets / Docs / Slides
+        return f"""# Google Drive / Sheets / Docs / Slides
+- ĐỌC Google Sheet: "{sys.executable}" "{APP}" sheet "<link>" [--tab "video,playable"] (bỏ trống = tab trong link; all = mọi tab). In chữ
+  từng ô, tải ảnh trong ô (đã thu nhỏ), thường 5-15 giây. Cần xem ảnh nào thì Read ảnh đó, nhiều ảnh thì Read cùng lúc. KHÔNG tải cả file .xlsx để đọc
+  (file có ảnh rất nặng); chỉ tải khi phải sửa file hoặc cần công thức, định dạng, ảnh đặt nổi ngoài ô.
 - Sửa TRỰC TIẾP file Google (giữ link): tự dùng kết nối Google Drive của bạn nếu có.
 - Không có: file chia sẻ "bất kỳ ai có link" thì tải bản xuất (Sheets .../export?format=xlsx, Docs .../export?format=docx,
   Slides .../export/pptx), sửa, lưu vào OUTPUT và chỉ cách thay (File > Import > Upload > Replace). File riêng tư: hỏi người
   dùng tải về gửi kèm. Không đổi quyền chia sẻ file.
 """
-    return """# Google Drive / Sheets / Docs / Slides
+    return f"""# Google Drive / Sheets / Docs / Slides
+- ĐỌC Google Sheet: "{sys.executable}" "{APP}" sheet "<link>" [--tab "video,playable"] (bỏ trống = tab trong link; all = mọi tab). In chữ
+  từng ô, tải ảnh trong ô (đã thu nhỏ), thường 5-15 giây. Cần xem ảnh nào thì Read ảnh đó, nhiều ảnh thì Read cùng lúc. KHÔNG tải cả file .xlsx để đọc
+  (file có ảnh rất nặng); chỉ tải khi phải sửa file hoặc cần công thức, định dạng, ảnh đặt nổi ngoài ô.
 - Công cụ Google Drive của BẠN (mcp__claude_ai_Google_Drive, nạp bằng ToolSearch): tìm, đọc, tải, tạo file — KHÔNG sửa được ô.
   Chỉ đọc/tóm tắt: tự đọc.
 - SỬA TRỰC TIẾP file Google (giữ link): giao codex kèm --drive (ChatGPT dùng kết nối Google Drive của nó). Ghi rõ link, tab/vùng
@@ -239,7 +245,7 @@ Viết nội dung (brief, kịch bản, mô tả, caption): trả bằng chữ (
   Worker: --group <nhóm>, app chuyển THẲNG file vào đó; file tự làm: ghi vào thư mục do "{py}" "{app}" outdir <nhóm> in ra. Xong task: xoá file thử.
 - Đọc được mọi ổ ({', '.join(drives())}) KHI CẦN. Chỉ sửa file có sẵn ở nơi khác khi người dùng yêu cầu sửa chính file đó; app chặn xoá/di chuyển file ngoài thư mục task và OUTPUT. Sản phẩm task trước (dùng lại): {STORE / "registry.json"}
 - Thông tin bên ngoài (app, thư viện, repo GitHub, sản phẩm, giá, tin tức): tra web, KHÔNG quét ổ đĩa. Chỉ tìm trên máy khi yêu cầu nhắc tới file/thư mục/dự án trên máy hoặc sản phẩm task trước, và chỉ trong đúng thư mục đó.
-- Tra cứu ít câu hỏi: tự tra (WebSearch/WebFetch). Nhiều chủ đề độc lập: mỗi chủ đề 1 việc --bg, tối đa {RESEARCH_MAX_Q} câu hỏi/việc, chỉ hỏi điều cần cho yêu cầu (đề quá rộng app trả lại).
+- Tra cứu ít câu hỏi: tự tra (WebSearch/WebFetch). Nhiều chủ đề độc lập: mỗi chủ đề 1 việc --bg, tối đa {RESEARCH_MAX_Q} câu hỏi/việc, chỉ hỏi điều cần cho yêu cầu (đề quá rộng app trả lại). Đỡ thời gian chờ: lệnh / lần đọc không phụ thuộc nhau thì gọi CÙNG LÚC; chỉ tải phần cần dùng, lệnh mạng đặt giới hạn ngắn (curl -m 30) rồi thử lại; build/test lâu thì gom đủ chỗ sửa rồi mới chạy.
 - Trả lời trong chat; chỉ tạo file báo cáo khi người dùng yêu cầu file hoặc sản phẩm chính là tài liệu. Không chép kết quả worker thành file mới, không bắt worker viết file báo cáo.
 
 ## Worker

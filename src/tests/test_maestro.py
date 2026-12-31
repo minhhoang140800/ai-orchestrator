@@ -2594,6 +2594,63 @@ console.log(JSON.stringify(c.map(([v,p])=>{const r=slashAt(v,p);return r&&[r.fro
         self.assertEqual(run({**base, "pid": None}, []), ("running", "running"))             # vừa giao, chưa kịp ghi pid
         self.assertEqual(run({**base, "pid": None, "started_ts": 1}, []), ("failed", "failed"))
 
+    def test_debate_length_capped(self):
+        for k in ("DEBATE_R1", "DEBATE_R2"):
+            self.assertIn("tối đa 900 từ", NS[k])
+        self.assertIn("tối đa 900 từ", NS["DEBATE_R2"].format(mine="a", other="b", final="c"))
+        self.assertNotIn("900 từ", NS["DEBATE_R3"])
+
+    SHEET_ID = "1kYJU52CWffFZAzFAdUU-LOvSO9nxvGWf"
+
+    def _sheet(self, url="", tabs=(), img=True, pages=None):
+        png, seen = b"\x89PNG....", []
+        idx = 'items.push({name: "Tab \\x26 A", pageUrl: "x", gid: "7"});items.push({name: "video", pageUrl: "y", gid: "0"});'
+        grid = ('<tr><th id="0R0"><div>1</div></th><td rowspan="2">gộp</td><td colspan="2"><a href="https://www.google.com/url?q=https://a.vn/x&amp;sa=D">xem</a></td><td>cuối</td></tr>'
+                '<tr><th id="0R1"><div>2</div></th><td>b</td><td><img src="https://docs.google.com/sheets-images-rt/AbC=w46-h20"></td></tr>')
+        pages = pages or {"/htmlview": idx.encode(), "csv&gid=0": 'gộp,xem,,cuối\n,"b\nhai dòng",,\n'.encode(), "headers=true&gid=0": grid.encode(),
+                          "csv&gid=7": b"bay", "headers=true&gid=7": b"", "AbC=w1000-h1000": png}
+
+        def get(u):
+            seen.append(u)
+            return next(v for k, v in pages.items() if u.endswith(k))
+        out = Path(tempfile.mkdtemp()) / "s"
+        return (*NS["sheet_read"](url or f"https://docs.google.com/spreadsheets/d/{self.SHEET_ID}/edit?gid=0#gid=0", out, tabs, img, get), out, seen)
+
+    def test_sheet_reads_text_images_links(self):
+        txt, err, out, seen = self._sheet()
+        self.assertEqual(err, "")
+        self.assertIn("===== TAB video =====\n--- dòng 1\n[A] gộp\n[B] xem\n(link: https://a.vn/x)\n[D] cuối", txt)
+        self.assertIn(f"--- dòng 2\n[B] b\nhai dòng\n[C] [ảnh: {out / 'video_C2.png'}]", txt)       # A2 bị ô gộp chiếm: ảnh đúng cột C
+        self.assertTrue((out / "video_C2.png").is_file())
+        self.assertIn("Tab khác chưa đọc: Tab & A", txt)
+        self.assertFalse([u for u in seen if "xlsx" in u or "gid=7" in u])                     # chỉ tải tab cần đọc
+
+    def test_sheet_pick_tab_and_errors(self):
+        self.assertIn("[A] bay", self._sheet(tabs=["tab & a"])[0])
+        self.assertIn("TAB video", self._sheet(tabs=["all"])[0])
+        self.assertIn("Không có tab: abc", self._sheet(tabs=["abc"])[1])
+        self.assertIn("ảnh: chưa tải", self._sheet(img=False)[0])
+        self.assertIn("Không phải Google Sheet".lower(), self._sheet("https://x.vn/a")[1].lower())
+        self.assertIn("riêng tư", self._sheet(pages={"/htmlview": b"<html>dang nhap</html>"})[1])
+        self.assertEqual([NS["sheet_col"](i) for i in (0, 25, 26, 701, 702)], ["A", "Z", "AA", "ZZ", "AAA"])
+
+    def test_sheet_retries_stalled_connection(self):
+        import urllib.error
+        import urllib.request
+        ok = mock.MagicMock()
+        ok.__enter__.return_value.read.return_value = b"ok"
+        with mock.patch.object(urllib.request, "urlopen", side_effect=[TimeoutError(), TimeoutError(), ok]) as m:
+            self.assertEqual(NS["sheet_get"]("https://x"), b"ok")
+            self.assertEqual(m.call_count, 3)
+        with mock.patch.object(urllib.request, "urlopen", side_effect=urllib.error.HTTPError("u", 404, "", {}, None)) as m:
+            self.assertRaises(urllib.error.HTTPError, NS["sheet_get"], "https://x")
+            self.assertEqual(m.call_count, 1)                  # không có quyền / không tồn tại: không gọi lại
+
+    def test_drive_rule_reads_sheet_without_download(self):
+        for pm in ("claude", "codex"):
+            self.assertIn('sheet "<link>"', NS["md_drive"](pm))
+            self.assertIn(str(NS["APP"]), NS["md_drive"](pm))
+
     def test_debate_missing_scores_not_ranked(self):
         _, (res, err) = self._debate(lambda ai, p, box, mode: ("X1 | a | NỔI BẬT=9 MỚI=9 CĂN CỨ=9 KHẢ THI=9", ""))
         self.assertEqual(err, "")
